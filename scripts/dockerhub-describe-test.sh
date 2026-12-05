@@ -4,9 +4,11 @@
 #
 # Tests dockerhub-describe.sh --dry-run against an example README and
 # overview in a temporary directory, then against the files of this
-# repository: the GitHub variant and the Forgejo variant (README.forgejo.md,
-# deploy/dockerhub/overview.forgejo.md): the Forgejo overview must name
-# neither services.shgnet nor github.com/ nor ghcr.io. Never calls Docker Hub.
+# repository: the GitHub variant and the Forgejo variant: the Forgejo overview
+# must name neither services.shgnet nor github.com/ nor ghcr.io. The template
+# keeps the Forgejo variant in *.forgejo.md; a project made with --local has it
+# in the plain files (.forge = forgejo), one made with --github has none.
+# Never calls Docker Hub.
 # Backticks in patterns are literal Markdown.
 # shellcheck disable=SC2016
 set -euo pipefail
@@ -157,25 +159,33 @@ else
   echo "FAIL this-repository"; fails=$((fails + 1))
 fi
 
-# Forgejo variant of this repository, as new-project.sh --local leaves it.
-setup "$(cat "$here/../README.forgejo.md")" "$(cat "$here/../deploy/dockerhub/overview.forgejo.md")"
-export SERVER_URL=https://git.services.shgnet:11110
-if out=$("$tmp/repo/scripts/dockerhub-describe.sh" --dry-run 1.0); then
-  echo "ok   this-repository-forgejo"
-else
-  echo "FAIL this-repository-forgejo"; fails=$((fails + 1))
+# Forgejo variant of this repository: *.forgejo.md in the template, the plain
+# files in a project made with new-project.sh --local, none with --github.
+root="$here/.."
+if [ -f "$root/README.forgejo.md" ]; then fv=.forgejo
+elif [ "$(cat "$root/.forge" 2>/dev/null)" = forgejo ]; then fv=
+else fv=none
 fi
-if grep -nE 'services\.shgnet|github\.com/|ghcr\.io' <<<"$out"; then
-  echo "FAIL forgejo-overview-without-internal-names"; fails=$((fails + 1))
-else
-  echo "ok   forgejo-overview-without-internal-names"
+if [ "$fv" != none ]; then
+  setup "$(cat "$root/README$fv.md")" "$(cat "$root/deploy/dockerhub/overview$fv.md")"
+  export SERVER_URL=https://git.services.shgnet:11110
+  if out=$("$tmp/repo/scripts/dockerhub-describe.sh" --dry-run 1.0); then
+    echo "ok   this-repository-forgejo"
+  else
+    echo "FAIL this-repository-forgejo"; fails=$((fails + 1))
+  fi
+  if grep -nE 'services\.shgnet|github\.com/|ghcr\.io' <<<"$out"; then
+    echo "FAIL forgejo-overview-without-internal-names"; fails=$((fails + 1))
+  else
+    echo "ok   forgejo-overview-without-internal-names"
+  fi
+  if grep -nE 'github\.com/|ghcr\.io' "$root/README$fv.md" "$root/SECURITY$fv.md" \
+    "$root/deploy/dockerhub/overview$fv.md"; then
+    echo "FAIL forgejo-variant-without-github"; fails=$((fails + 1))
+  else
+    echo "ok   forgejo-variant-without-github"
+  fi
+  unset SERVER_URL
 fi
-if grep -nE 'github\.com/|ghcr\.io' "$here/../README.forgejo.md" "$here/../SECURITY.forgejo.md" \
-  "$here/../deploy/dockerhub/overview.forgejo.md"; then
-  echo "FAIL forgejo-variant-without-github"; fails=$((fails + 1))
-else
-  echo "ok   forgejo-variant-without-github"
-fi
-unset SERVER_URL
 
 [ "$fails" = 0 ] || { echo "$fails failed"; exit 1; }

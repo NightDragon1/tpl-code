@@ -7,7 +7,7 @@
 
 ![<Product> logo](https://raw.githubusercontent.com/__OWNER__/__PROJEKT__/main/assets/logo-light.svg)
 
-__PROJEKT__ <part> – <what it does; this line is the short description, at most 100 characters>.
+__PROJEKT__ <part> – <what it does: the short description, at most 100 characters>.
 <Rest of the paragraph: what the image does; with several images, a pointer to the other one.>
 
 > **Status: pre-release.** Versions 0.x are not ready for production use.
