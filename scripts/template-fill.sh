@@ -14,9 +14,9 @@
 #             or goes (github).
 #   code, forgejo (new-project.sh --local): release.yml and
 #             dockerhub-describe.yml go, .github/workflows moves to
-#             .forgejo/workflows, yq (mikefarah, v4) removes every permissions
-#             block and points "uses: ./.github/workflows/..." to the new place.
-#             Forgejo warns about permissions it does not apply.
+#             .forgejo/workflows, awk removes every permissions block (Forgejo
+#             warns about permissions it does not apply) and sed points
+#             "uses: ./.github/workflows/..." to the new place. No yq needed.
 #   all       __PROJEKT__ and the other placeholders are replaced.
 # Then it checks and stops with exit 1 unless: no placeholder is left; code:
 # .forge is the forge; code, forgejo: no Markdown file names github.com/ or
@@ -43,6 +43,32 @@ gone() { # path: out of the index and the work tree
   rm -rf -- "$1"
 }
 
+# drop_permissions FILE: removes every "permissions:" key, on any indentation,
+# with its block: all following lines indented deeper, blank and comment lines
+# inside the block included; the one-line forms ("permissions: read-all",
+# "permissions: {}") go the same way. Blank lines after the block stay, so do
+# comments at the block's indentation or less; deeper comments at its end go.
+drop_permissions() {
+  local out
+  out=$(mktemp)
+  awk '
+    function indent(l) { match(l, /^[ ]*/); return RLENGTH }
+    function flush(   i) { for (i = 1; i <= n; i++) if (buf[i] ~ /^[ \t]*$/) print buf[i]; n = 0 }
+    {
+      if (in_block) {
+        if ($0 ~ /^[ \t]*$/ || ($0 ~ /^[ ]*#/ && indent($0) > level)) { buf[++n] = $0; next }
+        if (indent($0) > level) { n = 0; next }
+        flush(); in_block = 0
+      }
+      if ($0 ~ /^[ ]*permissions:([ \t].*)?$/) { level = indent($0); in_block = 1; n = 0; next }
+      print
+    }
+    END { if (in_block) flush() }
+  ' "$1" >"$out"
+  cat "$out" >"$1"
+  rm -f "$out"
+}
+
 if [ "$kind" = concept ]; then
   gone bootstrap
 else
@@ -53,8 +79,6 @@ else
     if [ "$forge" = forgejo ]; then git mv -f "$v" "${v%.forgejo.md}.md"; else git rm -qf "$v"; fi
   done
   if [ "$forge" = forgejo ]; then
-    yq --version 2>/dev/null | grep -qE 'mikefarah/yq.* v4\.' ||
-      die "yq v4 (github.com/mikefarah/yq) is missing; it edits the workflows"
     gone .github/workflows/release.yml
     gone .github/workflows/dockerhub-describe.yml
     [ -d .github/workflows ] || die "$dir has no .github/workflows"
@@ -63,9 +87,8 @@ else
     git mv .github/workflows "$wf"
     shopt -s nullglob
     for f in "$wf"/*.yml "$wf"/*.yaml; do
-      # shellcheck disable=SC2016 # yq expression, not shell
-      yq -i 'del(.permissions) | del(.jobs[].permissions) |
-        with(.jobs[] | select(has("uses")); .uses |= sub("^\./\.github/workflows/"; "./.forgejo/workflows/"))' "$f"
+      drop_permissions "$f"
+      sed -i -E 's#^([[:space:]]*(- )?uses:[[:space:]]*["'\'']?)\./\.github/workflows/#\1./.forgejo/workflows/#' "$f"
     done
     shopt -u nullglob
     git add -A -- "$wf"
