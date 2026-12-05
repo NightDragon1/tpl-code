@@ -6,6 +6,7 @@
 # signatures, SBOM attestations, verification and the GitHub release.
 # Image names come from the repository; the OCI label source is set here.
 # Manual start: dry run, builds both platforms without login, push or signature.
+# Platform switch: GitHub only (github.server_url), deliberately without a variable.
 name: Release
 on:
   push:
@@ -24,6 +25,7 @@ env:
   HUB_NS: __DOCKERHUB_NS__
 jobs:
   version:
+    if: github.server_url == 'https://github.com'
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     outputs:
@@ -58,7 +60,7 @@ jobs:
             echo "rc=$rc"; echo "prerelease=$pre"; } | tee -a "$GITHUB_OUTPUT"
 
   dry-run:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && github.server_url == 'https://github.com'
     needs: version
     runs-on: ubuntu-26.04
     timeout-minutes: 45
@@ -83,14 +85,14 @@ jobs:
             COMMIT=${{ github.sha }}
 
   ci:
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' && github.server_url == 'https://github.com'
     needs: version
     uses: ./.github/workflows/ci.yml
     with:
       runner: ubuntu-26.04
 
   publish:
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' && github.server_url == 'https://github.com'
     needs: [version, ci]
     runs-on: ubuntu-26.04                # fixed, never from a variable
     timeout-minutes: 45
@@ -161,7 +163,7 @@ jobs:
           path: ${{ github.event.repository.name }}-*.spdx.json
 
   describe:
-    if: github.event_name == 'push' && needs.version.outputs.rc != 'true'
+    if: github.event_name == 'push' && needs.version.outputs.rc != 'true' && github.server_url == 'https://github.com'
     needs: [version, ci]
     runs-on: ubuntu-26.04
     timeout-minutes: 10
@@ -178,6 +180,7 @@ jobs:
         run: scripts/dockerhub-describe.sh "$VERSION"
 
   verify:
+    if: github.server_url == 'https://github.com'
     needs: [version, publish]
     runs-on: ubuntu-26.04
     timeout-minutes: 20
@@ -212,6 +215,7 @@ jobs:
           done
 
   release:
+    if: github.server_url == 'https://github.com'
     needs: [version, verify]
     runs-on: ubuntu-26.04
     timeout-minutes: 10

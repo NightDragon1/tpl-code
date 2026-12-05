@@ -6,6 +6,7 @@
 # if reports no check under its matrix names, and the pull request would wait
 # forever. Renaming a job means changing the ruleset in the same step.
 # The job size is not a required check.
+# Platform switch: always on Forgejo; on GitHub only via release.yml or CI_ON_GITHUB.
 name: CI
 on:
   pull_request:
@@ -26,6 +27,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   changes:
+    if: inputs.runner != '' || github.server_url != 'https://github.com' || vars.CI_ON_GITHUB == 'true'
     # Pull requests from forks never run on the runner of CI_RUNNER.
     runs-on: ${{ inputs.runner || (github.event.pull_request.head.repo.fork && 'ubuntu-26.04') || vars.CI_RUNNER || 'ubuntu-26.04' }}
     timeout-minutes: 5
@@ -41,7 +43,7 @@ jobs:
 
   lint:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && (inputs.runner != '' || github.server_url != 'https://github.com' || vars.CI_ON_GITHUB == 'true')
     runs-on: ${{ inputs.runner || (github.event.pull_request.head.repo.fork && 'ubuntu-26.04') || vars.CI_RUNNER || 'ubuntu-26.04' }}
     timeout-minutes: 15
     steps:
@@ -53,7 +55,7 @@ jobs:
 
   test:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && (inputs.runner != '' || github.server_url != 'https://github.com' || vars.CI_ON_GITHUB == 'true')
     runs-on: ${{ inputs.runner || (github.event.pull_request.head.repo.fork && 'ubuntu-26.04') || vars.CI_RUNNER || 'ubuntu-26.04' }}
     timeout-minutes: 15
     steps:
@@ -66,7 +68,7 @@ jobs:
 
   acceptance:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && (inputs.runner != '' || github.server_url != 'https://github.com' || vars.CI_ON_GITHUB == 'true')
     runs-on: ${{ inputs.runner || (github.event.pull_request.head.repo.fork && 'ubuntu-26.04') || vars.CI_RUNNER || 'ubuntu-26.04' }}
     timeout-minutes: 15
     steps:
@@ -82,7 +84,7 @@ jobs:
   # marked linguist-generated in .gitattributes. Over 400: label over-limit
   # and a warning; the pull request text names the reason. Never fails.
   size:
-    if: github.event_name == 'pull_request' && !github.event.pull_request.head.repo.fork
+    if: github.event_name == 'pull_request' && !github.event.pull_request.head.repo.fork && (inputs.runner != '' || github.server_url != 'https://github.com' || vars.CI_ON_GITHUB == 'true')
     runs-on: ${{ inputs.runner || vars.CI_RUNNER || 'ubuntu-26.04' }}
     timeout-minutes: 5
     permissions:
@@ -97,6 +99,7 @@ jobs:
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
+          SERVER: ${{ github.server_url }}
           BASE: ${{ github.event.pull_request.base.sha }}
           PR: ${{ github.event.pull_request.number }}
           LIMIT: 400
@@ -111,13 +114,19 @@ jobs:
           echo "changed lines without lockfiles and generated files: $lines"
           if [ "$lines" -gt "$LIMIT" ]; then
             echo "::warning::$lines changed lines, over $LIMIT: the pull request text names the reason"
-            gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PR/labels" -f 'labels[]=over-limit' >/dev/null
+            if [ "$SERVER" = https://github.com ]; then
+              gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PR/labels" -f 'labels[]=over-limit' >/dev/null
+            else                                                          # Forgejo takes label names
+              curl -fsS -X POST -H "Authorization: token $GH_TOKEN" -H 'Content-Type: application/json' \
+                -d '{"labels":["over-limit"]}' "$SERVER/api/v1/repos/$GITHUB_REPOSITORY/issues/$PR/labels" >/dev/null
+            fi
           fi
 
   # Pull request: the diff. Push to main: the pushed commits. Otherwise
   # (tags, release): the history of the checked-out commit, not all refs.
   # Findings name rule, file, line and commit, never the value.
   secrets:
+    if: inputs.runner != '' || github.server_url != 'https://github.com' || vars.CI_ON_GITHUB == 'true'
     runs-on: ${{ inputs.runner || (github.event.pull_request.head.repo.fork && 'ubuntu-26.04') || vars.CI_RUNNER || 'ubuntu-26.04' }}
     timeout-minutes: 10
     steps:
@@ -160,7 +169,7 @@ jobs:
           exit "$rc"
 
   full:
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' && (inputs.runner != '' || github.server_url != 'https://github.com' || vars.CI_ON_GITHUB == 'true')
     runs-on: ${{ inputs.runner || vars.CI_RUNNER || 'ubuntu-26.04' }}
     timeout-minutes: 30
     strategy:

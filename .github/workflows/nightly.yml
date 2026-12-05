@@ -1,5 +1,7 @@
 # SPDX-FileCopyrightText: __JAHR__ __OWNER__
 # SPDX-License-Identifier: __SPDX__
+#
+# Platform switch: long on Forgejo or with CI_ON_GITHUB; watchdog only on GitHub with it.
 name: Nightly
 on:
   schedule:
@@ -9,6 +11,7 @@ permissions:
   contents: read
 jobs:
   long:
+    if: github.server_url != 'https://github.com' || vars.CI_ON_GITHUB == 'true'
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     strategy:
@@ -25,6 +28,7 @@ jobs:
   # the workflow "Release" wait in the environment for the owner's approval
   # and are left alone; the name must match name: in release.yml.
   watchdog:
+    if: github.server_url == 'https://github.com' && vars.CI_ON_GITHUB == 'true'
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:

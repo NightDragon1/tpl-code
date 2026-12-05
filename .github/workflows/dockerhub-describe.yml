@@ -3,6 +3,7 @@
 #
 # Sets the Docker Hub description without a release, e.g. after a text fix.
 # Manual only, from main, through the environment release; an RC is refused.
+# Platform switch: GitHub only (github.server_url), deliberately without a variable.
 name: Docker Hub description
 on:
   workflow_dispatch:
@@ -16,6 +17,7 @@ env:
   HUB_NS: __DOCKERHUB_NS__
 jobs:
   describe:
+    if: github.server_url == 'https://github.com'
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     environment: release
