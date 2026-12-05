@@ -164,7 +164,7 @@ jobs:
 
   describe:
     if: github.event_name == 'push' && needs.version.outputs.rc != 'true' && github.server_url == 'https://github.com'
-    needs: [version, ci]
+    needs: [version, publish]            # the first push creates the Docker Hub repository
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     environment: release
