@@ -1,0 +1,57 @@
+# SPDX-FileCopyrightText: __JAHR__ __OWNER__
+# SPDX-License-Identifier: __SPDX__
+#
+# Size of a pull request; not a required check. A workflow of its own, because
+# release.yml calls ci.yml with contents: read only, and GitHub rejects the
+# whole release if a called job asks for pull-requests: write.
+# Platform switch: always on Forgejo; on GitHub only with CI_ON_GITHUB.
+name: Size
+on:
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: size-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  # Counts the changed lines of a pull request without lockfiles and files
+  # marked linguist-generated in .gitattributes. Over 400: label over-limit
+  # and a warning; the pull request text names the reason. Never fails.
+  size:
+    if: github.event_name == 'pull_request' && !github.event.pull_request.head.repo.fork && (github.server_url != 'https://github.com' || vars.CI_ON_GITHUB == 'true')
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-26.04' }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Count
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SERVER: ${{ github.server_url }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          PR: ${{ github.event.pull_request.number }}
+          LIMIT: 400
+        run: |
+          lock='(^|/)(package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|yarn\.lock|go\.sum|Cargo\.lock|poetry\.lock|uv\.lock|composer\.lock|Gemfile\.lock)$'
+          lines=0
+          while IFS=$'\t' read -r add del file; do
+            [[ "$add" == - || "$file" =~ $lock ]] && continue            # binary or lockfile
+            case $(git check-attr linguist-generated -- "$file") in *": set" | *": true") continue ;; esac
+            lines=$((lines + add + del))
+          done < <(git diff --numstat --no-renames --merge-base "$BASE" HEAD)
+          echo "changed lines without lockfiles and generated files: $lines"
+          if [ "$lines" -gt "$LIMIT" ]; then
+            echo "::warning::$lines changed lines, over $LIMIT: the pull request text names the reason"
+            if [ "$SERVER" = https://github.com ]; then
+              gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PR/labels" -f 'labels[]=over-limit' >/dev/null
+            else                                                          # Forgejo takes label names
+              curl -fsS -X POST -H "Authorization: token $GH_TOKEN" -H 'Content-Type: application/json' \
+                -d '{"labels":["over-limit"]}' "$SERVER/api/v1/repos/$GITHUB_REPOSITORY/issues/$PR/labels" >/dev/null
+            fi
+          fi
