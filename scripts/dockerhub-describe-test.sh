@@ -5,8 +5,8 @@
 # Tests dockerhub-describe.sh --dry-run against an example README and
 # overview in a temporary directory, then against the files of this
 # repository: the GitHub variant and the Forgejo variant (README.forgejo.md,
-# deploy/dockerhub/overview.forgejo.md), which must name neither github.com/
-# nor ghcr.io. Never calls Docker Hub.
+# deploy/dockerhub/overview.forgejo.md): the Forgejo overview must name
+# neither services.shgnet nor github.com/ nor ghcr.io. Never calls Docker Hub.
 # Backticks in patterns are literal Markdown.
 # shellcheck disable=SC2016
 set -euo pipefail
@@ -115,10 +115,18 @@ refute security-note-one-paragraph 'not part of the security note'
 refute section-ends-at-next-heading 'Not copied.'
 refute markers-replaced 'of README.md -->'
 
+# Forgejo mode: relative links become text, relative images go, nothing internal.
 export SERVER_URL=https://git.example:3000/
-expect forgejo-link 0 '[compose](https://git.example:3000/example/demo/src/branch/main/deploy/compose/)'
-expect forgejo-image 0 '![Diagram](https://git.example:3000/example/demo/raw/branch/main/assets/arch.svg)'
+expect forgejo-link-text 0 'See compose and [site](https://example.org).'
+refute forgejo-no-image 'assets/'
+refute forgejo-no-server 'git.example'
 refute forgejo-no-github 'github'
+setup "$(readme | sed 's#^See .*#Docs on [wiki](https://wiki.services.shgnet/demo).#')" "$(overview)"
+expect forgejo-internal-host 1 'internal name in the overview'
+setup "$(readme | sed 's#^See .*#Also on [Forgejo](https://git.example:3000/example/demo).#')" "$(overview)"
+expect forgejo-server-host 1 'internal name in the overview'
+setup "$(readme | sed 's#^docker run demo:1.4#docker run dockerreg.example:11001/demo:1.4#')" "$(overview)"
+expect forgejo-local-registry 1 'internal name in the overview'
 unset SERVER_URL
 
 setup "$(readme | sed 's/^## Quick start$/## Quickstart/')" "$(overview)"
@@ -157,7 +165,12 @@ if out=$("$tmp/repo/scripts/dockerhub-describe.sh" --dry-run 1.0); then
 else
   echo "FAIL this-repository-forgejo"; fails=$((fails + 1))
 fi
-if grep -nE 'github\.com/|ghcr\.io' <<<"$out" "$here/../README.forgejo.md" "$here/../SECURITY.forgejo.md" \
+if grep -nE 'services\.shgnet|github\.com/|ghcr\.io' <<<"$out"; then
+  echo "FAIL forgejo-overview-without-internal-names"; fails=$((fails + 1))
+else
+  echo "ok   forgejo-overview-without-internal-names"
+fi
+if grep -nE 'github\.com/|ghcr\.io' "$here/../README.forgejo.md" "$here/../SECURITY.forgejo.md" \
   "$here/../deploy/dockerhub/overview.forgejo.md"; then
   echo "FAIL forgejo-variant-without-github"; fails=$((fails + 1))
 else

@@ -7,10 +7,14 @@
 # DOCKERHUB_TOKEN. The overview is deploy/dockerhub/overview.md: each marker
 # line is replaced by its part of README.md (security note: the paragraph
 # starting with "Run it only"; the sections "## Quick start" and
-# "## Important variables"), relative links in these parts become absolute
-# on the forge in SERVER_URL (default https://github.com: images on
-# raw.githubusercontent.com, other links on blob/main; any other server is a
-# Forgejo: raw/branch/main and src/branch/main), {version} is replaced. The short description is the first line of the
+# "## Important variables"), {version} is replaced. The forge is SERVER_URL
+# (default https://github.com). GitHub: relative links in these parts become
+# absolute (images on raw.githubusercontent.com, other links on blob/main).
+# Any other server is a local Forgejo that Docker Hub readers cannot reach:
+# relative images are dropped, relative links become plain text, and the
+# overview must name no internal host (the Forgejo host, *.shgnet, *.lan,
+# *.local, *.internal, *.home.arpa), no local registry (dockerreg.), no
+# github.com/ and no ghcr.io. The short description is the first line of the
 # overview that is not empty, a heading, a badge or image, HTML or a quote.
 # --dry-run prints both texts and does not call Docker Hub. Login and bearer
 # token go through stdin and private files only, never through arguments or
@@ -27,17 +31,18 @@ $dry || : "${HUB:?HUB is not set}"
 
 server=${SERVER_URL:-https://github.com}
 server=${server%/}
-if [ "$server" = https://github.com ]; then
-  raw="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main"
-  blob="https://github.com/${GITHUB_REPOSITORY}/blob/main"
-else
-  raw="$server/${GITHUB_REPOSITORY}/raw/branch/main"
-  blob="$server/${GITHUB_REPOSITORY}/src/branch/main"
-fi
+forgejo=true
+if [ "$server" = https://github.com ]; then forgejo=false; fi
+raw="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main"
+blob="https://github.com/${GITHUB_REPOSITORY}/blob/main"
 
 section()  { awk -v h="## $1" '/^## / { on = ($0 == h) } on' README.md; }
 security() { awk '/^Run it only/ { on = 1 } on && /^$/ { exit } on' README.md; }
 absolute() {
+  if $forgejo; then
+    sed -e 's#!\[[^]]*](\([^):]*\))##g' -e 's#\[\([^]]*\)](\([^):]*\))#\1#g'
+    return
+  fi
   sed -e "s#!\[\([^]]*\)](\([^):]*\))#![\1]($raw/\2)#g" \
     -e "s#](\([^):]*\))#]($blob/\1)#g"
 }
@@ -58,6 +63,12 @@ full=$(while IFS= read -r line || [ -n "$line" ]; do
 done < deploy/dockerhub/overview.md) || exit 1
 
 [ -n "$full" ] || { echo "::error::empty overview"; exit 1; }
+if $forgejo; then
+  host=${server#*://}; host=${host%%[:/]*}
+  internal=$(printf '%s\n' "$full" | grep -nE -e "${host//./\\.}" -e 'dockerreg\.|github\.com/|ghcr\.io' \
+    -e '[A-Za-z0-9-]\.(shgnet|lan|local|internal|home\.arpa)([^A-Za-z0-9.-]|$)' || true)
+  [ -z "$internal" ] || { echo "::error::internal name in the overview: $(head -n 1 <<<"$internal")"; exit 1; }
+fi
 case $full in *"<!-- "*" of README.md -->"*) echo "::error::marker not filled"; exit 1 ;; esac
 relative=$(printf '%s\n' "$full" | grep -oE '\]\([^)]*\)' | grep -v '^](https://' || true)
 [ -z "$relative" ] || { echo "::error::relative link in the overview: $(head -n 1 <<<"$relative")"; exit 1; }
