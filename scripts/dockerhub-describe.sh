@@ -4,7 +4,10 @@
 #
 # Sets the short description and overview on Docker Hub. Needs HUB
 # (docker.io/<namespace>/<name>), GITHUB_REPOSITORY, DOCKERHUB_USERNAME and
-# DOCKERHUB_TOKEN. The overview is deploy/dockerhub/overview.md: each marker
+# DOCKERHUB_DESCRIBE_TOKEN, a Docker Hub token with Read, Write, Delete (Read &
+# Write may push but not change the description: HTTP 403). Without
+# DOCKERHUB_DESCRIBE_TOKEN the texts are checked and Docker Hub is skipped with
+# a warning, exit 0. The overview is deploy/dockerhub/overview.md: each marker
 # line is replaced by its part of README.md (security note: the paragraph
 # starting with "Run it only"; the sections "## Quick start" and
 # "## Important variables"), {version} is replaced. The forge is SERVER_URL
@@ -16,6 +19,10 @@
 # *.local, *.internal, *.home.arpa), no local registry (dockerreg.), no
 # github.com/ and no ghcr.io. The short description is the first line of the
 # overview that is not empty, a heading, a badge or image, HTML or a quote.
+# An unfilled template placeholder <...> (anything in angle brackets that is no
+# HTML tag, comment or <https://...> link) stops the script with exit 1 and its
+# place in deploy/dockerhub/overview.md or README.md; this check comes last, so
+# a stop for placeholders means all other checks passed.
 # --dry-run prints both texts and does not call Docker Hub. Login and bearer
 # token go through stdin and private files only, never through arguments or
 # the log. All texts are checked before Docker Hub is called.
@@ -76,13 +83,32 @@ relative=$(printf '%s\n' "$full" | grep -oE '\]\([^)]*\)' | grep -v '^](https://
 short=$(printf '%s\n' "$full" | grep -vE '^(#|\[!|!\[|<|>|[[:space:]]*$)' | head -n 1 || true)
 [ -n "$short" ] || { echo "::error::no short description in the overview"; exit 1; }
 [ "$(printf '%s' "$short" | wc -m)" -le 100 ] || { echo "::error::short description over 100 characters"; exit 1; }
+html='a|abbr|b|blockquote|br|code|dd|del|details|div|dl|dt|em|h[1-6]|hr|i|img|ins|kbd|li|ol|p|picture|pre|q|s|samp|source|span|strong|sub|summary|sup|table|tbody|td|th|thead|tr|u|ul|var|video'
+placeholder=$(printf '%s\n' "$full" | awk -v html="^/?($html)([[:space:]/].*)?$" '
+  { s = $0
+    while (match(s, /<[^<>[:space:]][^<>]*>/)) {
+      t = substr(s, RSTART + 1, RLENGTH - 2)
+      if (t !~ /^!--/ && t !~ /^https?:\/\// && tolower(t) !~ html) { print "<" t ">"; exit }
+      s = substr(s, RSTART + RLENGTH)
+    }
+  }')
+if [ -n "$placeholder" ]; then
+  where=$(grep -nF -- "$placeholder" deploy/dockerhub/overview.md README.md 2>/dev/null | head -n 1 | cut -d: -f1,2 || true)
+  echo "::error::unfilled placeholder $placeholder in the overview (${where:-place not found})"
+  exit 1
+fi
 if $dry; then printf '%s\n\n%s\n' "$short" "$full"; exit 0; fi
+: "${DOCKERHUB_USERNAME:?DOCKERHUB_USERNAME is not set}"
+if [ -z "${DOCKERHUB_DESCRIBE_TOKEN:-}" ]; then
+  echo "::warning::DOCKERHUB_DESCRIBE_TOKEN is not set (Docker Hub token with Read, Write, Delete); description of ${HUB#docker.io/} skipped, texts checked"
+  exit 0
+fi
 
 repo=${HUB#docker.io/}
 umask 077
 login=$(mktemp); auth=$(mktemp)
 trap 'rm -f "$login" "$auth"' EXIT
-code=$(jq -n '{identifier: env.DOCKERHUB_USERNAME, secret: env.DOCKERHUB_TOKEN}' |
+code=$(jq -n '{identifier: env.DOCKERHUB_USERNAME, secret: env.DOCKERHUB_DESCRIBE_TOKEN}' |
   curl -sS -o "$login" -w '%{http_code}' --data @- -H 'Content-Type: application/json' \
     https://hub.docker.com/v2/auth/token) || code=000
 [ "$code" = 200 ] || { echo "::error::Docker Hub login failed (HTTP $code)"; exit 1; }
@@ -90,4 +116,8 @@ jq -er '"Authorization: Bearer " + .access_token' "$login" > "$auth"
 code=$(jq -n --arg s "$short" --arg f "$full" '{description: $s, full_description: $f}' |
   curl -sS -o /dev/null -w '%{http_code}' -X PATCH --data @- -H 'Content-Type: application/json' \
     -H @"$auth" "https://hub.docker.com/v2/repositories/$repo/") || code=000
-case $code in 2??) echo "description of $repo set" ;; *) echo "::error::HTTP $code"; exit 1 ;; esac
+case $code in
+  2??) echo "description of $repo set" ;;
+  403) echo "::error::HTTP 403: DOCKERHUB_DESCRIBE_TOKEN needs Read, Write, Delete"; exit 1 ;;
+  *) echo "::error::HTTP $code"; exit 1 ;;
+esac

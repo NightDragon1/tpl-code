@@ -8,6 +8,8 @@
 # must name neither services.shgnet nor github.com/ nor ghcr.io. The template
 # keeps the Forgejo variant in *.forgejo.md; a project made with --local has it
 # in the plain files (.forge = forgejo), one made with --github has none.
+# The files of this repository may still hold template placeholders <...>:
+# then the script must stop for exactly that reason (all other checks passed).
 # Never calls Docker Hub.
 # Backticks in patterns are literal Markdown.
 # shellcheck disable=SC2016
@@ -16,7 +18,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 export GITHUB_REPOSITORY=example/demo
-unset HUB DOCKERHUB_USERNAME DOCKERHUB_TOKEN SERVER_URL
+unset HUB DOCKERHUB_USERNAME DOCKERHUB_TOKEN DOCKERHUB_DESCRIBE_TOKEN SERVER_URL
 fails=0
 
 readme() {
@@ -149,15 +151,44 @@ expect long-short-description 1 'short description over 100 characters'
 setup "$(readme)" "$(overview; head -c 25001 /dev/zero | tr '\0' x)"
 expect long-overview 1 'overview over 25000 characters'
 
+setup "$(readme)" "$(overview; echo 'Listens on <port>.')"
+expect placeholder-in-overview 1 'unfilled placeholder <port> in the overview (deploy/dockerhub/overview.md:'
+setup "$(readme | sed 's#^docker run demo:1.4#docker run -p <port>:8080 demo:1.4#')" "$(overview)"
+expect placeholder-in-readme 1 'unfilled placeholder <port> in the overview (README.md:'
+setup "$(readme)" "$(overview; echo '<p align="center"><img src="https://example.org/a.png" alt="A"><br/></p>'
+  echo 'See <https://example.org> and <!-- a comment -->.')"
+expect html-is-no-placeholder 0 '<p align="center">'
+
+# Without DOCKERHUB_DESCRIBE_TOKEN: texts checked, Docker Hub skipped, exit 0.
+setup "$(readme)" "$(overview)"
+rc=0
+out=$(HUB=docker.io/example/demo DOCKERHUB_USERNAME=example "$tmp/repo/scripts/dockerhub-describe.sh" 1.4 2>&1) || rc=$?
+if [ "$rc" = 0 ] && grep -qF 'DOCKERHUB_DESCRIBE_TOKEN is not set' <<<"$out"; then
+  echo "ok   no-describe-token-skips"
+else
+  echo "FAIL no-describe-token-skips: exit $rc"; printf '%s\n' "$out" | sed 's/^/  /'; fails=$((fails + 1))
+fi
+
 setup "$(readme)" "$(overview)"
 rc=0; "$tmp/repo/scripts/dockerhub-describe.sh" --dry-run latest >/dev/null 2>&1 || rc=$?
 if [ "$rc" = 2 ]; then echo "ok   invalid-version"; else echo "FAIL invalid-version: exit $rc"; fails=$((fails + 1)); fi
 
-if "$here/dockerhub-describe.sh" --dry-run 1.0 >/dev/null; then
-  echo "ok   this-repository"
-else
-  echo "FAIL this-repository"; fails=$((fails + 1))
-fi
+# own NAME: dry run of the files in $tmp/repo or of this repository (no args);
+# exit 0, or exit 1 only for unfilled template placeholders, passes.
+own() {
+  local out rc=0 script="$tmp/repo/scripts/dockerhub-describe.sh"
+  if [ "$1" = this-repository ]; then script="$here/dockerhub-describe.sh"; fi
+  out=$("$script" --dry-run 1.0 2>&1) || rc=$?
+  if [ "$rc" = 0 ]; then
+    echo "ok   $1"
+  elif [ "$rc" = 1 ] && [ "$(grep -c '::error::' <<<"$out")" = 1 ] && grep -q '::error::unfilled placeholder' <<<"$out"; then
+    echo "ok   $1 (template placeholders still open: $(grep -o '<[^>]*> in the overview ([^)]*)' <<<"$out"))"
+  else
+    echo "FAIL $1: exit $rc"; printf '%s\n' "$out" | sed 's/^/  /'; fails=$((fails + 1))
+  fi
+  OWN_OUT=$out
+}
+own this-repository
 
 # Forgejo variant of this repository: *.forgejo.md in the template, the plain
 # files in a project made with new-project.sh --local, none with --github.
@@ -169,13 +200,12 @@ fi
 if [ "$fv" != none ]; then
   setup "$(cat "$root/README$fv.md")" "$(cat "$root/deploy/dockerhub/overview$fv.md")"
   export SERVER_URL=https://git.services.shgnet:11110
-  if out=$("$tmp/repo/scripts/dockerhub-describe.sh" --dry-run 1.0); then
-    echo "ok   this-repository-forgejo"
-  else
-    echo "FAIL this-repository-forgejo"; fails=$((fails + 1))
-  fi
-  if grep -nE 'services\.shgnet|github\.com/|ghcr\.io' <<<"$out"; then
+  own this-repository-forgejo
+  if grep -nE 'services\.shgnet|github\.com/|ghcr\.io' <<<"$OWN_OUT"; then
     echo "FAIL forgejo-overview-without-internal-names"; fails=$((fails + 1))
+  elif grep -q '::error::unfilled placeholder' <<<"$OWN_OUT"; then
+    # The placeholder check is the last one: the script has checked the names.
+    echo "ok   forgejo-overview-without-internal-names (checked by the script before the placeholders)"
   else
     echo "ok   forgejo-overview-without-internal-names"
   fi

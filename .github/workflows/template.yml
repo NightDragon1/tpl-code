@@ -1,0 +1,49 @@
+# SPDX-FileCopyrightText: __JAHR__ __OWNER__
+# SPDX-License-Identifier: __SPDX__
+#
+# Template only; scripts/template-fill.sh removes it from every project.
+# Makes a project from this template for new-project.sh --local and --github
+# (scripts/template-check.sh, the same fill script new-project.sh runs) and
+# runs make lint test acceptance and scripts/dockerhub-describe-test.sh in it.
+# Platform switch as ci.yml: always on Forgejo; on GitHub only with CI_ON_GITHUB.
+name: Template
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: template-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  generated:
+    if: github.server_url != 'https://github.com' || vars.CI_ON_GITHUB == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [local, github]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # yq as release binary, pinned by checksum, like cosign and gitleaks.
+      - name: yq
+        env:
+          VERSION: 4.54.3
+          SHA256: 129534601871538efe0ba4c5e62a34fb1d5f469bcb975c4fddeb467d82974973
+        run: |
+          set -euo pipefail
+          bin=$RUNNER_TEMP/bin; mkdir -p "$bin"
+          curl -fsSL --retry 3 -o "$bin/yq" \
+            "https://github.com/mikefarah/yq/releases/download/v$VERSION/yq_linux_amd64"
+          echo "$SHA256  $bin/yq" | sha256sum --strict -c -
+          chmod +x "$bin/yq"
+          echo "$bin" >> "$GITHUB_PATH"
+          "$bin/yq" --version
+      - env:
+          MODE: ${{ matrix.mode }}
+        run: scripts/template-check.sh "$MODE"

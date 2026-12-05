@@ -23,8 +23,8 @@ docker run -d --name __PROJEKT__ --restart unless-stopped \
 
 ## Signature
 
-Signed with cosign (own key), without a transparency log:
-`cosign verify --key cosign.pub --insecure-ignore-tlog=true docker.io/__DOCKERHUB_NS__/__PROJEKT__:{version}`.
+Signed with cosign (own key), with an entry in the public Sigstore transparency log (Rekor):
+`cosign verify --key cosign.pub docker.io/__DOCKERHUB_NS__/__PROJEKT__:{version}`.
 
 ## License
 

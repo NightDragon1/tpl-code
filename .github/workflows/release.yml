@@ -172,11 +172,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Own token with Read, Write, Delete (DOCKERHUB_TOKEN, Read & Write, only
+      # pushes); without it the script checks the texts and skips with a warning.
       - env:
           VERSION: ${{ needs.version.outputs.version }}
           HUB: ${{ needs.version.outputs.hub }}
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          DOCKERHUB_DESCRIBE_TOKEN: ${{ secrets.DOCKERHUB_DESCRIBE_TOKEN }}
         run: scripts/dockerhub-describe.sh "$VERSION"
 
   verify:

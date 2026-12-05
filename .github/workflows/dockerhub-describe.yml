@@ -3,6 +3,8 @@
 #
 # Sets the Docker Hub description without a release, e.g. after a text fix.
 # Manual only, from main, through the environment release; an RC is refused.
+# Token: DOCKERHUB_DESCRIBE_TOKEN (Read, Write, Delete) of the environment
+# release; without it the texts are checked and Docker Hub is skipped.
 # Platform switch: GitHub only (github.server_url), deliberately without a variable.
 name: Docker Hub description
 on:
@@ -33,7 +35,7 @@ jobs:
       - env:
           VERSION: ${{ inputs.version }}
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          DOCKERHUB_DESCRIBE_TOKEN: ${{ secrets.DOCKERHUB_DESCRIBE_TOKEN }}
         run: |
           name="${GITHUB_REPOSITORY#*/}"
           HUB="docker.io/${HUB_NS,,}/${name,,}" scripts/dockerhub-describe.sh "$VERSION"

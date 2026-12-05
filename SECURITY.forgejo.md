@@ -18,9 +18,13 @@ Only the latest release receives security fixes.
 
 ## Verifying images
 Images in the local registry and on Docker Hub are signed with the owner's cosign key
-(`cosign.pub` in this repository; cosign 3 or newer), without a transparency log:
+(`cosign.pub` in this repository; cosign 3 or newer). In the local registry without a
+transparency log:
 
     cosign verify --key cosign.pub --insecure-ignore-tlog=true \
       dockerreg.services.shgnet:11001/__OWNER_LC__/__PROJEKT__:<version>
-    cosign verify --key cosign.pub --insecure-ignore-tlog=true \
-      docker.io/__DOCKERHUB_NS__/__PROJEKT__:<version>
+
+On Docker Hub with an entry in the public Sigstore transparency log (Rekor), checked by
+default:
+
+    cosign verify --key cosign.pub docker.io/__DOCKERHUB_NS__/__PROJEKT__:<version>
