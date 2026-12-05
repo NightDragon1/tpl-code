@@ -2,13 +2,16 @@
 # SPDX-License-Identifier: __SPDX__
 #
 # Release of a local project from Forgejo. Tag v* (RC and final): full CI, then
-# multi-arch images to the local registry (and Docker Hub with the variable
-# PUBLISH_FROM_FORGEJO), signatures and SBOM attestations with the project's own
-# cosign key and no transparency log, verification with cosign.pub and the
-# Forgejo release. Manual start: dry run, builds both platforms without login,
-# push or signature. Forgejo has no environment approval: the protected tags v*
-# (owner and claude-code) are the gate. Secrets REGISTRY_*, COSIGN_* and DOCKERHUB_*
-# are user secrets of the owner and hold for all repos; cosign.pub is the public key.
+# multi-arch images to the local registry, signatures and SBOM attestations with
+# the project's own cosign key and no transparency log, verification with
+# cosign.pub. Only after that, with the variable PUBLISH_FROM_FORGEJO, the image
+# index is copied unchanged (same digest) to Docker Hub and signed, attested and
+# verified there; a final version also sets the Docker Hub description. Anything
+# failing before the copy leaves Docker Hub untouched. Last the Forgejo release.
+# Manual start: dry run, builds both platforms without login, push or signature.
+# Forgejo has no environment approval: the protected tags v* (owner and
+# claude-code) are the gate. Secrets REGISTRY_*, COSIGN_* and DOCKERHUB_* are user
+# secrets of the owner and hold for all repos; cosign.pub is the public key.
 # Platform switch: Forgejo only and only with the variable LOCAL_RELEASE 'true'.
 name: Release (local)
 on:
@@ -38,6 +41,7 @@ jobs:
       hub: ${{ steps.v.outputs.hub }}
       hub_on: ${{ steps.v.outputs.hub_on }}
       tags: ${{ steps.v.outputs.tags }}
+      hub_tags: ${{ steps.v.outputs.hub_tags }}
       rc: ${{ steps.v.outputs.rc }}
       prerelease: ${{ steps.v.outputs.prerelease }}
     steps:
@@ -58,14 +62,14 @@ jobs:
           hub="docker.io/${HUB_NS,,}/${name,,}"
           rc=false; [[ "$ver" == *-rc* ]] && rc=true
           pre=$rc;  [[ "$ver" == 0.* ]] && pre=true
-          tags="$reg:$ver"
-          if [ "$HUB_ON" = true ]; then tags="$tags,$hub:$ver"; fi
+          # tags: local registry, hub_tags: Docker Hub (used only with PUBLISH_FROM_FORGEJO).
+          tags="$reg:$ver"; hub_tags="$hub:$ver"
           if [ "$pre" = false ]; then
             grep -qx "## $ver" CHANGELOG.md || { echo "::error::no section '## $ver' in CHANGELOG.md"; exit 1; }
-            m="${ver%%.*}"; tags="$tags,$reg:$m"
-            if [ "$HUB_ON" = true ]; then tags="$tags,$hub:$m"; fi
+            m="${ver%%.*}"; tags="$tags,$reg:$m"; hub_tags="$hub_tags,$hub:$m"
           fi
           { echo "version=$ver"; echo "reg=$reg"; echo "hub=$hub"; echo "hub_on=$HUB_ON"; echo "tags=$tags"
+            echo "hub_tags=$hub_tags"
             echo "rc=$rc"; echo "prerelease=$pre"; } | tee -a "$GITHUB_OUTPUT"
 
   # Builds with the default builder (docker driver) of the runner's dind: pushes
@@ -122,12 +126,6 @@ jobs:
           registry: ${{ env.REGISTRY }}
           username: ${{ secrets.REGISTRY_USER }}
           password: ${{ secrets.REGISTRY_PASSWORD }}
-      - if: needs.version.outputs.hub_on == 'true'
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: docker.io
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
       - id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -159,13 +157,11 @@ jobs:
           "$bin/cosign" version
       - id: syft
         uses: anchore/sbom-action/download-syft@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
-      - name: Signatures and SBOM attestations per platform, own key, no transparency log
+      - name: Sign and attest in the local registry, own key, no transparency log
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
           SYFT: ${{ steps.syft.outputs.cmd }}
-          REG: ${{ needs.version.outputs.reg }}
-          HUB: ${{ needs.version.outputs.hub }}
-          HUB_ON: ${{ needs.version.outputs.hub_on }}
+          REPO: ${{ needs.version.outputs.reg }}
           NAME: ${{ github.event.repository.name }}
           COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
           COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
@@ -174,30 +170,25 @@ jobs:
           # A signing config without Rekor and timestamp services: nothing goes to a
           # public Sigstore service, the signature lives only in the registry.
           sc=$RUNNER_TEMP/signing-config.json
-          cosign signing-config create --out "$sc"
-          repos=("$REG"); if [ "$HUB_ON" = true ]; then repos+=("$HUB"); fi
+          [ -f "$sc" ] || cosign signing-config create --out "$sc"
           # Retries only for registry network errors, at most 4 attempts
           retry() { for i in 1 2 3 4; do "$@" && return 0; [ "$i" = 4 ] && return 1; echo "attempt $i failed"; sleep 5; done; }
-          for repo in "${repos[@]}"; do
-            retry cosign sign --yes --key env://COSIGN_PRIVATE_KEY --signing-config "$sc" "$repo@$DIGEST"   # index
-            docker buildx imagetools inspect --raw "$repo@$DIGEST" |
-              jq -r '.manifests[] | select(.platform.os != "unknown") | "\(.digest) \(.platform.architecture)"' |
-              while read -r pd arch; do
-                retry cosign sign --yes --key env://COSIGN_PRIVATE_KEY --signing-config "$sc" "$repo@$pd"   # platform digest
-                f="$NAME-$arch.spdx.json"
-                [ -f "$f" ] || "$SYFT" "$repo@$pd" -o "spdx-json=$f"
-                retry cosign attest --yes --key env://COSIGN_PRIVATE_KEY --signing-config "$sc" \
-                  --type spdxjson --predicate "$f" "$repo@$pd"
-              done
-          done
+          retry cosign sign --yes --key env://COSIGN_PRIVATE_KEY --signing-config "$sc" "$REPO@$DIGEST"   # index
+          docker buildx imagetools inspect --raw "$REPO@$DIGEST" |
+            jq -r '.manifests[] | select(.platform.os != "unknown") | "\(.digest) \(.platform.architecture)"' |
+            while read -r pd arch; do
+              retry cosign sign --yes --key env://COSIGN_PRIVATE_KEY --signing-config "$sc" "$REPO@$pd"   # platform digest
+              f="$NAME-$arch.spdx.json"
+              [ -f "$f" ] || "$SYFT" "$REPO@$pd" -o "spdx-json=$f"   # once, from the local registry
+              retry cosign attest --yes --key env://COSIGN_PRIVATE_KEY --signing-config "$sc" \
+                --type spdxjson --predicate "$f" "$REPO@$pd"
+            done
           ls "$NAME"-*.spdx.json
-      - name: Verify with cosign.pub
+      - name: Verify the local registry with cosign.pub
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
           TAGS: ${{ needs.version.outputs.tags }}
-          REG: ${{ needs.version.outputs.reg }}
-          HUB: ${{ needs.version.outputs.hub }}
-          HUB_ON: ${{ needs.version.outputs.hub_on }}
+          REPO: ${{ needs.version.outputs.reg }}
         run: |
           set -euo pipefail
           # Signed without a transparency log, so the check of the log is skipped.
@@ -206,18 +197,99 @@ jobs:
             cosign verify --key cosign.pub --insecure-ignore-tlog=true "$ref" >/dev/null
             echo "signed: $ref"
           done
-          docker buildx imagetools inspect --raw "$REG@$DIGEST" |
+          docker buildx imagetools inspect --raw "$REPO@$DIGEST" |
             jq -r '.manifests[] | select(.platform.os != "unknown") | .digest' |
             while read -r pd; do
-              cosign verify-attestation --key cosign.pub --insecure-ignore-tlog=true --type spdxjson "$REG@$pd" >/dev/null
-              echo "SBOM attested: $REG@$pd"
+              cosign verify-attestation --key cosign.pub --insecure-ignore-tlog=true --type spdxjson "$REPO@$pd" >/dev/null
+              echo "SBOM attested: $REPO@$pd"
             done
-          repos=("$REG"); if [ "$HUB_ON" = true ]; then repos+=("$HUB"); fi
-          for repo in "${repos[@]}"; do
-            if docker buildx imagetools inspect "$repo:latest" >/dev/null 2>&1; then
-              echo "::error::$repo:latest exists"; exit 1
-            fi
+          if docker buildx imagetools inspect "$REPO:latest" >/dev/null 2>&1; then
+            echo "::error::$REPO:latest exists"; exit 1
+          fi
+      # Docker Hub only from here on, after the local image is signed, attested and verified.
+      - if: needs.version.outputs.hub_on == 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: docker.io
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Copy the image index to Docker Hub, same digest
+        if: needs.version.outputs.hub_on == 'true'
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          REG: ${{ needs.version.outputs.reg }}
+          HUB_TAGS: ${{ needs.version.outputs.hub_tags }}
+        run: |
+          set -euo pipefail
+          IFS=, read -ra refs <<<"$HUB_TAGS"
+          args=(); for ref in "${refs[@]}"; do args+=(--tag "$ref"); done
+          docker buildx imagetools create "${args[@]}" "$REG@$DIGEST"
+          for ref in "${refs[@]}"; do
+            got="sha256:$(docker buildx imagetools inspect --raw "$ref" | sha256sum | cut -d' ' -f1)"
+            [ "$got" = "$DIGEST" ] || { echo "::error::$ref has digest $got, wanted $DIGEST"; exit 1; }
+            echo "copied: $ref@$got"
           done
+      - name: Sign and attest on Docker Hub, own key, no transparency log
+        if: needs.version.outputs.hub_on == 'true'
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          SYFT: ${{ steps.syft.outputs.cmd }}
+          REPO: ${{ needs.version.outputs.hub }}
+          NAME: ${{ github.event.repository.name }}
+          COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
+          COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
+        run: |
+          set -euo pipefail
+          # A signing config without Rekor and timestamp services: nothing goes to a
+          # public Sigstore service, the signature lives only in the registry.
+          sc=$RUNNER_TEMP/signing-config.json
+          [ -f "$sc" ] || cosign signing-config create --out "$sc"
+          # Retries only for registry network errors, at most 4 attempts
+          retry() { for i in 1 2 3 4; do "$@" && return 0; [ "$i" = 4 ] && return 1; echo "attempt $i failed"; sleep 5; done; }
+          retry cosign sign --yes --key env://COSIGN_PRIVATE_KEY --signing-config "$sc" "$REPO@$DIGEST"   # index
+          docker buildx imagetools inspect --raw "$REPO@$DIGEST" |
+            jq -r '.manifests[] | select(.platform.os != "unknown") | "\(.digest) \(.platform.architecture)"' |
+            while read -r pd arch; do
+              retry cosign sign --yes --key env://COSIGN_PRIVATE_KEY --signing-config "$sc" "$REPO@$pd"   # platform digest
+              f="$NAME-$arch.spdx.json"
+              [ -f "$f" ] || "$SYFT" "$REPO@$pd" -o "spdx-json=$f"   # once, from the local registry
+              retry cosign attest --yes --key env://COSIGN_PRIVATE_KEY --signing-config "$sc" \
+                --type spdxjson --predicate "$f" "$REPO@$pd"
+            done
+          ls "$NAME"-*.spdx.json
+      - name: Verify Docker Hub with cosign.pub
+        if: needs.version.outputs.hub_on == 'true'
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          TAGS: ${{ needs.version.outputs.hub_tags }}
+          REPO: ${{ needs.version.outputs.hub }}
+        run: |
+          set -euo pipefail
+          # Signed without a transparency log, so the check of the log is skipped.
+          IFS=, read -ra refs <<<"$TAGS"
+          for ref in "${refs[@]}"; do
+            cosign verify --key cosign.pub --insecure-ignore-tlog=true "$ref" >/dev/null
+            echo "signed: $ref"
+          done
+          docker buildx imagetools inspect --raw "$REPO@$DIGEST" |
+            jq -r '.manifests[] | select(.platform.os != "unknown") | .digest' |
+            while read -r pd; do
+              cosign verify-attestation --key cosign.pub --insecure-ignore-tlog=true --type spdxjson "$REPO@$pd" >/dev/null
+              echo "SBOM attested: $REPO@$pd"
+            done
+          if docker buildx imagetools inspect "$REPO:latest" >/dev/null 2>&1; then
+            echo "::error::$REPO:latest exists"; exit 1
+          fi
+      # After the Hub push: the first push creates the Docker Hub repository. Final versions only.
+      - name: Docker Hub description
+        if: needs.version.outputs.hub_on == 'true' && needs.version.outputs.rc != 'true'
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          HUB: ${{ needs.version.outputs.hub }}
+          SERVER_URL: ${{ github.server_url }}
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: scripts/dockerhub-describe.sh "$VERSION"
       - name: Forgejo release with the SBOMs
         env:
           TOKEN: ${{ github.token }}

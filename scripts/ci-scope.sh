@@ -12,7 +12,7 @@ if [ "${GITHUB_EVENT_NAME:-}" = pull_request ]; then
   base="origin/${GITHUB_BASE_REF:-main}"
   if changed=$(git diff --name-only "$base"...HEAD 2>/dev/null) && [ -n "$changed" ]; then
     if ! grep -qvE '(\.md$|^docs/|^LICENSE)' <<<"$changed" &&
-      ! grep -qE '^(README\.md$|deploy/dockerhub/)' <<<"$changed"; then
+      ! grep -qE '^(README(\.forgejo)?\.md$|deploy/dockerhub/)' <<<"$changed"; then
       code=false
     fi
   fi

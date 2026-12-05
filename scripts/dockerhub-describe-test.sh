@@ -4,7 +4,9 @@
 #
 # Tests dockerhub-describe.sh --dry-run against an example README and
 # overview in a temporary directory, then against the files of this
-# repository. Never calls Docker Hub.
+# repository: the GitHub variant and the Forgejo variant (README.forgejo.md,
+# deploy/dockerhub/overview.forgejo.md), which must name neither github.com/
+# nor ghcr.io. Never calls Docker Hub.
 # Backticks in patterns are literal Markdown.
 # shellcheck disable=SC2016
 set -euo pipefail
@@ -12,7 +14,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 export GITHUB_REPOSITORY=example/demo
-unset HUB DOCKERHUB_USERNAME DOCKERHUB_TOKEN
+unset HUB DOCKERHUB_USERNAME DOCKERHUB_TOKEN SERVER_URL
 fails=0
 
 readme() {
@@ -113,6 +115,12 @@ refute security-note-one-paragraph 'not part of the security note'
 refute section-ends-at-next-heading 'Not copied.'
 refute markers-replaced 'of README.md -->'
 
+export SERVER_URL=https://git.example:3000/
+expect forgejo-link 0 '[compose](https://git.example:3000/example/demo/src/branch/main/deploy/compose/)'
+expect forgejo-image 0 '![Diagram](https://git.example:3000/example/demo/raw/branch/main/assets/arch.svg)'
+refute forgejo-no-github 'github'
+unset SERVER_URL
+
 setup "$(readme | sed 's/^## Quick start$/## Quickstart/')" "$(overview)"
 expect missing-section 1 "README.md has no part 'Quick start'"
 
@@ -140,5 +148,21 @@ if "$here/dockerhub-describe.sh" --dry-run 1.0 >/dev/null; then
 else
   echo "FAIL this-repository"; fails=$((fails + 1))
 fi
+
+# Forgejo variant of this repository, as new-project.sh --local leaves it.
+setup "$(cat "$here/../README.forgejo.md")" "$(cat "$here/../deploy/dockerhub/overview.forgejo.md")"
+export SERVER_URL=https://git.services.shgnet:11110
+if out=$("$tmp/repo/scripts/dockerhub-describe.sh" --dry-run 1.0); then
+  echo "ok   this-repository-forgejo"
+else
+  echo "FAIL this-repository-forgejo"; fails=$((fails + 1))
+fi
+if grep -nE 'github\.com/|ghcr\.io' <<<"$out" "$here/../README.forgejo.md" "$here/../SECURITY.forgejo.md" \
+  "$here/../deploy/dockerhub/overview.forgejo.md"; then
+  echo "FAIL forgejo-variant-without-github"; fails=$((fails + 1))
+else
+  echo "ok   forgejo-variant-without-github"
+fi
+unset SERVER_URL
 
 [ "$fails" = 0 ] || { echo "$fails failed"; exit 1; }

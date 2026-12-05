@@ -1,0 +1,146 @@
+<p align="center">
+  <a href="https://git.services.shgnet:11110/__OWNER__/__PROJEKT__/actions?workflow=ci.yml"><img alt="CI" src="https://git.services.shgnet:11110/__OWNER__/__PROJEKT__/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="https://hub.docker.com/r/__DOCKERHUB_NS__/__PROJEKT__"><img alt="Docker pulls" src="https://img.shields.io/docker/pulls/__DOCKERHUB_NS__/__PROJEKT__"></a>
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/static/v1?label=license&amp;message=__SPDX__&amp;color=blue"></a>
+  <img alt="Platforms" src="https://img.shields.io/badge/platforms-amd64%20%7C%20arm64-blue">
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
+    <img alt="<Product name> logo" src="assets/logo-light.svg" width="160">
+  </picture>
+</p>
+
+# <Full product name>
+
+<2-3 sentences: what it is, for whom, what makes it special.>
+
+Run it only <where it may run, e.g. in a LAN or behind a VPN>. <Who terminates TLS, e.g. a
+reverse proxy.> <What is never exposed, e.g. the Docker socket.>
+
+## Architecture
+
+![<Detailed alt text: every part, what it talks to and over which protocol.>](assets/architecture.svg)
+
+## Quick start
+
+Images: `dockerreg.services.shgnet:11001/__OWNER_LC__/__PROJEKT__` and
+`docker.io/__DOCKERHUB_NS__/__PROJEKT__` (Docker Hub only with `PUBLISH_FROM_FORGEJO`).
+Tags: `1` (newest 1.x) and the exact version such as `<X.Y>`; there is no `latest`.
+
+### A: docker run
+
+```sh
+docker run -d --name __PROJEKT__ --restart unless-stopped \
+  --read-only --cap-drop ALL --security-opt no-new-privileges \
+  --memory <limit> --pids-limit <limit> \
+  -p 127.0.0.1:<port>:<port> \
+  -v __PROJEKT__-data:/data \
+  dockerreg.services.shgnet:11001/__OWNER_LC__/__PROJEKT__:<X.Y>
+```
+
+### B: Docker Compose
+
+```yaml
+services:
+  __PROJEKT__:
+    image: dockerreg.services.shgnet:11001/__OWNER_LC__/__PROJEKT__:<X.Y>
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: <limit>
+    pids_limit: <limit>
+    ports: ["127.0.0.1:<port>:<port>"]
+    volumes: [data:/data]
+volumes:
+  data:
+```
+
+<Ready-made Compose files: relative link to the directory in this repository.>
+
+## First steps
+
+1. <Open the web interface or run the first command.>
+2. <Sign in, e.g. with the initial password from the log.>
+3. <Change the password.>
+4. <Create the first object, up to the first real use.>
+
+## Important variables
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `<NAME>` | `<value>` | <purpose> |
+
+<One table per part, only the 4-8 most important variables.> All variables:
+[Configuration](https://git.services.shgnet:11110/__OWNER__/__PROJEKT__/wiki/Configuration).
+
+## Deploy on BastelPi
+
+[`deploy/bastelpi/compose.yml`](deploy/bastelpi/compose.yml) is a Portainer stack for the
+BastelPi: add it in Portainer as a stack from this repository. Set the stack variable `TAG`
+to the version to run, e.g. `<X.Y>`; `PORT` (default `8080`) and `BIND` (default
+`127.0.0.1`) change the published port.
+
+## Links
+
+- [Wiki](https://git.services.shgnet:11110/__OWNER__/__PROJEKT__/wiki): <keywords, e.g. installation, reverse proxy, things to note, configuration>
+- [CHANGELOG](CHANGELOG.md)
+- [Releases](https://git.services.shgnet:11110/__OWNER__/__PROJEKT__/releases)
+- [Security policy](SECURITY.md)
+
+## Development
+
+Requirements: <tools with versions, e.g. Go 1.x, Node.js xx, Docker with Buildx>.
+
+| Command | Does |
+|---|---|
+| `make build` | Builds <what> |
+| `make lint` | Runs the linters |
+| `make test` | Tests of the changed packages |
+| `make test-all` | All tests |
+| `make acceptance` | Checks the checksums, then runs the acceptance tests |
+| `make e2e` | End-to-end tests |
+| `make audit` | Vulnerability scan of the dependencies |
+| `make image` | Builds the image for the local platform |
+
+<Build specifics in a few sentences.>
+
+## Release from Forgejo
+
+`release-local.yml` releases this project from Forgejo. It runs only on Forgejo and only
+with the repository variable `LOCAL_RELEASE` = `true`. A tag `v*` runs the full CI, builds
+`linux/amd64` and `linux/arm64` in the runner's dind and pushes them to
+`dockerreg.services.shgnet:11001/__OWNER_LC__/__PROJEKT__`, signs each image and attaches an
+SBOM attestation with the owner's cosign key and verifies both with `cosign.pub`. Only
+then, with `PUBLISH_FROM_FORGEJO` = `true`, it copies the image index unchanged (same
+digest) to `docker.io/__DOCKERHUB_NS__/__PROJEKT__`, signs, attests and verifies it there
+and, for a final version, sets the Docker Hub description; if anything fails before the
+copy, nothing reaches Docker Hub. Last it creates the Forgejo release with the SBOMs. A
+manual start is a dry run without login, push or signature. Forgejo has no environment
+approval: the protected tags `v*` (owner and `claude-code`) are the gate.
+
+| Name | Kind | Purpose |
+|---|---|---|
+| `LOCAL_RELEASE` | variable | `true` turns the workflow on |
+| `PUBLISH_FROM_FORGEJO` | variable | `true` also publishes on Docker Hub |
+| `REGISTRY_USER`, `REGISTRY_PASSWORD` | user secrets | login to the local registry |
+| `COSIGN_PRIVATE_KEY`, `COSIGN_PASSWORD` | user secrets | cosign key pair of the owner |
+| `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN` | user secrets | Docker Hub, only with `PUBLISH_FROM_FORGEJO` |
+
+All secrets are user secrets of the owner in Forgejo and hold for every repo; nothing
+is set per repo. One cosign key pair serves all projects: `cosign.pub` in this
+repository is its public key, `cosign.key` and its password are the user secrets and
+are never committed. If `cosign.pub` is not a public key, the workflow stops before
+anything is built. The signatures are not in a transparency log, so verification skips
+the log check:
+
+```sh
+cosign verify --key cosign.pub --insecure-ignore-tlog=true dockerreg.services.shgnet:11001/__OWNER_LC__/__PROJEKT__:<X.Y>
+cosign verify-attestation --key cosign.pub --insecure-ignore-tlog=true --type spdxjson <image@platform digest>
+```
+
+## License
+
+[<License name>](LICENSE) (`__SPDX__`). <What else it covers, e.g. images and documentation.>
