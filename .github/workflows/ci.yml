@@ -168,8 +168,10 @@ jobs:
           fi
           exit "$rc"
 
+  # Called from a release, Forgejo sets github.event_name to workflow_call:
+  # inputs.runner marks that call.
   full:
-    if: github.event_name == 'push' && (inputs.runner != '' || github.server_url != 'https://github.com' || vars.CI_ON_GITHUB == 'true')
+    if: (github.event_name == 'push' || inputs.runner != '') && (inputs.runner != '' || github.server_url != 'https://github.com' || vars.CI_ON_GITHUB == 'true')
     runs-on: ${{ inputs.runner || vars.CI_RUNNER || 'ubuntu-26.04' }}
     timeout-minutes: 30
     strategy:
