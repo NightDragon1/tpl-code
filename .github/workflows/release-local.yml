@@ -1,0 +1,238 @@
+# SPDX-FileCopyrightText: __JAHR__ __OWNER__
+# SPDX-License-Identifier: __SPDX__
+#
+# Release of a local project from Forgejo. Tag v* (RC and final): full CI, then
+# multi-arch images to the local registry (and Docker Hub with the variable
+# PUBLISH_FROM_FORGEJO), signatures and SBOM attestations with the project's own
+# cosign key and no transparency log, verification with cosign.pub and the
+# Forgejo release. Manual start: dry run, builds both platforms without login,
+# push or signature. Forgejo has no environment approval: the protected tags v*
+# (owner and claude-code) are the gate. Secrets REGISTRY_*, COSIGN_* and DOCKERHUB_*
+# are user secrets of the owner and hold for all repos; cosign.pub is the public key.
+# Platform switch: Forgejo only and only with the variable LOCAL_RELEASE 'true'.
+name: Release (local)
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag to try, e.g. v1.0
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: release-local-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  HUB_NS: __DOCKERHUB_NS__
+  REGISTRY: dockerreg.services.shgnet:11001
+jobs:
+  version:
+    if: github.server_url != 'https://github.com' && vars.LOCAL_RELEASE == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      reg: ${{ steps.v.outputs.reg }}
+      hub: ${{ steps.v.outputs.hub }}
+      hub_on: ${{ steps.v.outputs.hub_on }}
+      tags: ${{ steps.v.outputs.tags }}
+      rc: ${{ steps.v.outputs.rc }}
+      prerelease: ${{ steps.v.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: v
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+          HUB_ON: ${{ vars.PUBLISH_FROM_FORGEJO == 'true' }}
+        run: |
+          set -euo pipefail
+          ver="${TAG#v}"
+          [[ "$ver" =~ ^[0-9]+\.[0-9]+(-rc[0-9]+)?$ ]] || { echo "::error::tag scheme violated: $TAG"; exit 1; }
+          grep -q 'BEGIN PUBLIC KEY' cosign.pub || { echo "::error::cosign.pub is no public key"; exit 1; }
+          name="${GITHUB_REPOSITORY#*/}"
+          reg="$REGISTRY/${GITHUB_REPOSITORY,,}"
+          hub="docker.io/${HUB_NS,,}/${name,,}"
+          rc=false; [[ "$ver" == *-rc* ]] && rc=true
+          pre=$rc;  [[ "$ver" == 0.* ]] && pre=true
+          tags="$reg:$ver"
+          if [ "$HUB_ON" = true ]; then tags="$tags,$hub:$ver"; fi
+          if [ "$pre" = false ]; then
+            grep -qx "## $ver" CHANGELOG.md || { echo "::error::no section '## $ver' in CHANGELOG.md"; exit 1; }
+            m="${ver%%.*}"; tags="$tags,$reg:$m"
+            if [ "$HUB_ON" = true ]; then tags="$tags,$hub:$m"; fi
+          fi
+          { echo "version=$ver"; echo "reg=$reg"; echo "hub=$hub"; echo "hub_on=$HUB_ON"; echo "tags=$tags"
+            echo "rc=$rc"; echo "prerelease=$pre"; } | tee -a "$GITHUB_OUTPUT"
+
+  # Builds with the default builder (docker driver) of the runner's dind: pushes
+  # go through its dockerd, which trusts the local registry; a docker-container
+  # builder from setup-buildx would not know the root CA.
+  dry-run:
+    if: github.event_name == 'workflow_dispatch' && github.server_url != 'https://github.com' && vars.LOCAL_RELEASE == 'true'
+    needs: version
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0  (not needed if the Dockerfile cross-compiles)
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: false
+          tags: ${{ needs.version.outputs.tags }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.version=${{ needs.version.outputs.version }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          build-args: |
+            VERSION=${{ needs.version.outputs.version }}
+            COMMIT=${{ github.sha }}
+
+  ci:
+    if: github.event_name == 'push' && github.server_url != 'https://github.com' && vars.LOCAL_RELEASE == 'true'
+    needs: version
+    uses: ./.github/workflows/ci.yml
+    with:
+      runner: ubuntu-26.04
+
+  publish:
+    if: github.event_name == 'push' && github.server_url != 'https://github.com' && vars.LOCAL_RELEASE == 'true'
+    needs: [version, ci]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    permissions:
+      contents: write                    # Forgejo release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ secrets.REGISTRY_USER }}
+          password: ${{ secrets.REGISTRY_PASSWORD }}
+      - if: needs.version.outputs.hub_on == 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: docker.io
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ needs.version.outputs.tags }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.version=${{ needs.version.outputs.version }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          build-args: |
+            VERSION=${{ needs.version.outputs.version }}
+            COMMIT=${{ github.sha }}
+      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+      - id: syft
+        uses: anchore/sbom-action/download-syft@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+      - name: Signatures and SBOM attestations per platform, own key, no transparency log
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          SYFT: ${{ steps.syft.outputs.cmd }}
+          REG: ${{ needs.version.outputs.reg }}
+          HUB: ${{ needs.version.outputs.hub }}
+          HUB_ON: ${{ needs.version.outputs.hub_on }}
+          NAME: ${{ github.event.repository.name }}
+          COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
+          COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
+        run: |
+          set -euo pipefail
+          # A signing config without Rekor and timestamp services: nothing goes to a
+          # public Sigstore service, the signature lives only in the registry.
+          sc=$RUNNER_TEMP/signing-config.json
+          cosign signing-config create --out "$sc"
+          repos=("$REG"); if [ "$HUB_ON" = true ]; then repos+=("$HUB"); fi
+          # Retries only for registry network errors, at most 4 attempts
+          retry() { for i in 1 2 3 4; do "$@" && return 0; [ "$i" = 4 ] && return 1; echo "attempt $i failed"; sleep 5; done; }
+          for repo in "${repos[@]}"; do
+            retry cosign sign --yes --key env://COSIGN_PRIVATE_KEY --signing-config "$sc" "$repo@$DIGEST"   # index
+            docker buildx imagetools inspect --raw "$repo@$DIGEST" |
+              jq -r '.manifests[] | select(.platform.os != "unknown") | "\(.digest) \(.platform.architecture)"' |
+              while read -r pd arch; do
+                retry cosign sign --yes --key env://COSIGN_PRIVATE_KEY --signing-config "$sc" "$repo@$pd"   # platform digest
+                f="$NAME-$arch.spdx.json"
+                [ -f "$f" ] || "$SYFT" "$repo@$pd" -o "spdx-json=$f"
+                retry cosign attest --yes --key env://COSIGN_PRIVATE_KEY --signing-config "$sc" \
+                  --type spdxjson --predicate "$f" "$repo@$pd"
+              done
+          done
+          ls "$NAME"-*.spdx.json
+      - name: Verify with cosign.pub
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          TAGS: ${{ needs.version.outputs.tags }}
+          REG: ${{ needs.version.outputs.reg }}
+          HUB: ${{ needs.version.outputs.hub }}
+          HUB_ON: ${{ needs.version.outputs.hub_on }}
+        run: |
+          set -euo pipefail
+          # Signed without a transparency log, so the check of the log is skipped.
+          IFS=, read -ra refs <<<"$TAGS"
+          for ref in "${refs[@]}"; do
+            cosign verify --key cosign.pub --insecure-ignore-tlog=true "$ref" >/dev/null
+            echo "signed: $ref"
+          done
+          docker buildx imagetools inspect --raw "$REG@$DIGEST" |
+            jq -r '.manifests[] | select(.platform.os != "unknown") | .digest' |
+            while read -r pd; do
+              cosign verify-attestation --key cosign.pub --insecure-ignore-tlog=true --type spdxjson "$REG@$pd" >/dev/null
+              echo "SBOM attested: $REG@$pd"
+            done
+          repos=("$REG"); if [ "$HUB_ON" = true ]; then repos+=("$HUB"); fi
+          for repo in "${repos[@]}"; do
+            if docker buildx imagetools inspect "$repo:latest" >/dev/null 2>&1; then
+              echo "::error::$repo:latest exists"; exit 1
+            fi
+          done
+      - name: Forgejo release with the SBOMs
+        env:
+          TOKEN: ${{ github.token }}
+          API: ${{ github.server_url }}/api/v1
+          TAG: ${{ github.ref_name }}
+          NAME: ${{ github.event.repository.name }}
+          VERSION: ${{ needs.version.outputs.version }}
+          PRERELEASE: ${{ needs.version.outputs.prerelease }}
+          REG: ${{ needs.version.outputs.reg }}
+          HUB: ${{ needs.version.outputs.hub }}
+          HUB_ON: ${{ needs.version.outputs.hub_on }}
+        run: |
+          set -euo pipefail
+          if [ "$PRERELEASE" = true ]; then
+            echo "Pre-release $VERSION for testing. Not for production use." > notes.md
+          else
+            awk -v h="## $VERSION" '$0 == h { f = 1; next } /^## / { if (f) exit } f' CHANGELOG.md > notes.md
+          fi
+          # shellcheck disable=SC2016 # backticks are Markdown
+          printf '\n### Images\n\n- `%s:%s`\n' "$REG" "$VERSION" >> notes.md
+          # shellcheck disable=SC2016 # backticks are Markdown
+          if [ "$HUB_ON" = true ]; then printf -- '- `%s:%s`\n' "$HUB" "$VERSION" >> notes.md; fi
+          # shellcheck disable=SC2016 # backticks are Markdown
+          printf '\nVerify: `cosign verify --key cosign.pub --insecure-ignore-tlog=true %s:%s`\n' "$REG" "$VERSION" >> notes.md
+          auth=(-H "Authorization: token $TOKEN")
+          id=$(jq -n --arg t "$TAG" --arg n "$VERSION" --rawfile b notes.md --argjson p "$PRERELEASE" \
+              '{tag_name: $t, name: $n, body: $b, prerelease: $p}' |
+            curl -fsS -X POST "${auth[@]}" -H 'Content-Type: application/json' --data-binary @- \
+              "$API/repos/$GITHUB_REPOSITORY/releases" | jq -r .id)
+          for f in "$NAME"-*.spdx.json; do
+            curl -fsS -X POST "${auth[@]}" -F "attachment=@$f" \
+              "$API/repos/$GITHUB_REPOSITORY/releases/$id/assets?name=$f" >/dev/null
+            echo "attached: $f"
+          done
+          echo "release $TAG: $id"

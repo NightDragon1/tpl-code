@@ -100,6 +100,40 @@ Requirements: <tools with versions, e.g. Go 1.x, Node.js xx, Docker with Buildx>
 
 <Build specifics in a few sentences.>
 
+## Release from Forgejo (local projects)
+
+<Remove this section if the project releases through GitHub (release.yml).>
+
+`release-local.yml` releases a project that lives in Forgejo. It runs only on Forgejo and
+only with the repository variable `LOCAL_RELEASE` = `true`; on GitHub and in every repo
+without the variable all its jobs are skipped. A tag `v*` runs the full CI, builds
+`linux/amd64` and `linux/arm64` in the runner's dind, pushes to
+`dockerreg.services.shgnet:11001/<owner>/<repo>` (lowercase), signs each image and
+attaches an SBOM attestation with the project's cosign key, verifies both with
+`cosign.pub` and creates the Forgejo release with the SBOMs. A manual start is a dry
+run without login, push or signature. Forgejo has no environment approval: the
+protected tags `v*` (owner and `claude-code`) are the gate.
+
+| Name | Kind | Purpose |
+|---|---|---|
+| `LOCAL_RELEASE` | variable | `true` turns the workflow on |
+| `PUBLISH_FROM_FORGEJO` | variable | `true` also pushes and signs on Docker Hub |
+| `REGISTRY_USER`, `REGISTRY_PASSWORD` | user secrets | login to the local registry |
+| `COSIGN_PRIVATE_KEY`, `COSIGN_PASSWORD` | user secrets | cosign key pair of the owner |
+| `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN` | user secrets | Docker Hub, only with `PUBLISH_FROM_FORGEJO` |
+
+All secrets are user secrets of the owner in Forgejo and hold for every repo; nothing
+is set per repo. One cosign key pair serves all projects: `cosign.pub` in this
+repository is its public key, `cosign.key` and its password are the user secrets and
+are never committed. If `cosign.pub` is not a public key, the workflow stops before
+anything is built. The signatures are not
+in a transparency log, so verification skips the log check:
+
+```sh
+cosign verify --key cosign.pub --insecure-ignore-tlog=true dockerreg.services.shgnet:11001/<owner>/<repo>:<X.Y>
+cosign verify-attestation --key cosign.pub --insecure-ignore-tlog=true --type spdxjson <image@platform digest>
+```
+
 ## License
 
 [<License name>](LICENSE) (`__SPDX__`). <What else it covers, e.g. images and documentation.>
