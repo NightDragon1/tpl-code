@@ -1,0 +1,77 @@
+<p align="center">
+  <a href="https://git.services.shgnet:11110/__OWNER__/__PROJEKT__/actions?workflow=ci.yml"><img alt="CI" src="https://git.services.shgnet:11110/__OWNER__/__PROJEKT__/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/static/v1?label=license&amp;message=__SPDX__&amp;color=blue"></a>
+</p>
+
+# <Full product name>
+
+<2-3 sentences: what the scripts or the library do, for whom, where they run.>
+
+## Run a script
+
+Scripts run straight from this repository, pinned to a release tag:
+
+```sh
+curl -fsSL https://git.services.shgnet:11110/__OWNER__/__PROJEKT__/raw/tag/<tag>/<path> | bash
+```
+
+- Use a tag such as `v1.0`; `main` only for testing (`raw/branch/main/<path>`).
+- Public repositories on this Forgejo are readable without a login.
+- The target host needs the root CA of the private PKI in its trust store, or `curl`
+  refuses the certificate.
+- Arguments go after `bash -s --`, e.g. `... | bash -s -- --help`.
+
+## Scripts
+
+| Script | Does |
+|---|---|
+| `<path>` | <what it does, its arguments> |
+
+## Verify a release
+
+Every tag `v*` makes a Forgejo release with the source archive
+`__PROJEKT__-<tag>.tar.gz`, `SHA256SUMS` over the archive and the signature
+`SHA256SUMS.sigstore.json` (the owner's cosign key, no transparency log):
+
+```sh
+cosign verify-blob --key cosign.pub --insecure-ignore-tlog=true \
+  --bundle SHA256SUMS.sigstore.json SHA256SUMS
+sha256sum -c SHA256SUMS
+```
+
+## Links
+
+- [Wiki](https://git.services.shgnet:11110/__OWNER__/__PROJEKT__/wiki)
+- [CHANGELOG](CHANGELOG.md)
+- [Releases](https://git.services.shgnet:11110/__OWNER__/__PROJEKT__/releases)
+- [Security policy](SECURITY.md)
+
+## Development
+
+Requirements: bash, <other tools with versions>.
+
+| Command | Does |
+|---|---|
+| `make lint` | Runs the linters (CI also runs shellcheck on every `*.sh`) |
+| `make test` | Tests of the changed parts |
+| `make test-all` | All tests |
+| `make acceptance` | Checks the checksums, then runs the acceptance tests |
+
+## Release from Forgejo
+
+`release-files.yml` releases this project from Forgejo. It runs only on Forgejo and only
+with the repository variable `LOCAL_RELEASE` = `true`. A tag `v*` runs the full CI,
+packs the tag with `git archive` (prefix `__PROJEKT__-<tag>/`), writes `SHA256SUMS`,
+signs it with the owner's cosign key without a transparency log, verifies the signature
+with `cosign.pub` in the same run and creates the Forgejo release with the three files.
+There is no image, no registry and no switch per project. Forgejo has no environment
+approval: the protected tags `v*` (owner and `claude-code`) are the gate.
+
+| Name | Kind | Purpose |
+|---|---|---|
+| `LOCAL_RELEASE` | variable | `true` turns the workflow on |
+| `COSIGN_PRIVATE_KEY`, `COSIGN_PASSWORD` | user secrets | cosign key pair of the owner |
+
+## License
+
+[<License name>](LICENSE) (`__SPDX__`). <What else it covers, e.g. documentation.>

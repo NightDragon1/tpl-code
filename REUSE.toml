@@ -1,6 +1,6 @@
 version = 1
 
 [[annotations]]
-path = ["**/*.json", "acceptance/SHA256SUMS", "**/.gitkeep", "cosign.pub", ".forge"]
+path = ["**/*.json", "acceptance/SHA256SUMS", "**/.gitkeep", "cosign.pub", ".forge", ".image"]
 SPDX-FileCopyrightText = "__JAHR__ __OWNER__"
 SPDX-License-Identifier = "__SPDX__"

@@ -5,7 +5,7 @@
 # Template only; removed from every project it makes. Turns a fresh copy of a
 # template into a project, the same way for new-project.sh (tpl-concept) and
 # for the template check of this repository (scripts/template-check.sh):
-#   template-fill.sh code|concept forgejo|github DIR
+#   template-fill.sh [--no-image] code|concept forgejo|github DIR
 # DIR is a git work tree of tpl-code (code) or tpl-concept (concept); the
 # script stages its changes and never commits or pushes. Needs PROJEKT, OWNER,
 # OWNER_LC, DOCKERHUB_NS, JAHR, SPDX and IMAGE in the environment.
@@ -17,22 +17,43 @@
 #             .forgejo/workflows, awk removes every permissions block (Forgejo
 #             warns about permissions it does not apply) and sed points
 #             "uses: ./.github/workflows/..." to the new place. No yq needed.
+#   --no-image (code and forgejo only, new-project.sh --local --no-image): a
+#             project of scripts or libraries without an image. No Dockerfile, no
+#             deploy/bastelpi, no release-local.yml, no Docker Hub texts
+#             (deploy/dockerhub, scripts/dockerhub-describe*.sh); X.noimage.md
+#             becomes X.md; .image = none marks the project; release-files.yml
+#             releases its files (archive, SHA256SUMS, signature).
+#             Without --no-image release-files.yml, .image and *.noimage.md go.
+#   markers   in every text file: a line ending in "# image-only" stays only
+#             with an image, one ending in "# no-image-only" only without; the
+#             lines between ">>> image-only" and "<<< image-only" (or
+#             no-image-only) likewise; marker lines and line markers go.
 #   all       __PROJEKT__ and the other placeholders are replaced.
-# Then it checks and stops with exit 1 unless: no placeholder is left; code:
-# .forge is the forge; code, forgejo: no Markdown file names github.com/ or
+# Then it checks and stops with exit 1 unless: no placeholder or marker is left;
+# code: .forge is the forge; code, forgejo: no Markdown file names github.com/ or
 # ghcr.io, there is no .github/workflows, no "permissions:" and no
-# ./.github/workflows/ under .forgejo/workflows.
+# ./.github/workflows/ under .forgejo/workflows; --no-image: .image is none, no
+# Dockerfile, deploy/bastelpi or release-local.yml, release-files.yml there, no
+# Markdown file names Docker Hub; with an image: no .image, no release-files.yml.
 # Run it from a copy outside DIR: it deletes itself from DIR.
 set -euo pipefail
 die() { echo "error: $*" >&2; exit 1; }
-[ $# -eq 3 ] || die "usage: template-fill.sh code|concept forgejo|github DIR"
+usage="usage: template-fill.sh [--no-image] code|concept forgejo|github DIR"
+noimage=false
+if [ "${1:-}" = --no-image ]; then noimage=true; shift; fi
+[ $# -eq 3 ] || die "$usage"
 kind=$1 forge=$2 dir=$3
 case $kind in code | concept) ;; *) die "kind must be code or concept, not '$kind'" ;; esac
 case $forge in forgejo | github) ;; *) die "forge must be forgejo or github, not '$forge'" ;; esac
+if [ "$noimage" = true ]; then
+  [ "$forge" = forgejo ] || die "--no-image only with forgejo (new-project.sh --local); nothing changed"
+  [ "$kind" = code ] || die "--no-image only for the code repo; nothing changed"
+fi
 for v in PROJEKT OWNER OWNER_LC DOCKERHUB_NS JAHR SPDX IMAGE; do
   [ -n "${!v:-}" ] || die "$v is not set"
 done
 placeholders='__(PROJEKT|OWNER|OWNER_LC|DOCKERHUB_NS|JAHR|SPDX|FORGE|IMAGE)__'
+markers='(>>>|<<<) (no-)?image-only|# (no-)?image-only$'
 template_only=(scripts/template-fill.sh scripts/template-check.sh .github/workflows/template.yml)
 wf=.forgejo/workflows
 cd "$dir"
@@ -69,15 +90,51 @@ drop_permissions() {
   rm -f "$out"
 }
 
+# drop_markers FILE: keeps the lines of the variant (image or no image), drops the
+# others and every marker (see the header).
+drop_markers() {
+  local out
+  out=$(mktemp)
+  awk -v ni="$noimage" '
+    /(>>>|<<<) (no-)?image-only/ {
+      blk = ""
+      if ($0 ~ />>>/) blk = ($0 ~ /no-image-only/) ? "no" : "img"
+      next
+    }
+    blk == "img" && ni == "true" { next }
+    blk == "no" && ni != "true" { next }
+    /[ \t]# no-image-only$/ { if (ni != "true") next; sub(/[ \t]*# no-image-only$/, ""); print; next }
+    /[ \t]# image-only$/ { if (ni == "true") next; sub(/[ \t]*# image-only$/, ""); print; next }
+    { print }
+  ' "$1" >"$out"
+  cat "$out" >"$1"
+  rm -f "$out"
+}
+
 if [ "$kind" = concept ]; then
   gone bootstrap
 else
   for f in "${template_only[@]}"; do gone "$f"; done
+  if [ "$noimage" = true ]; then
+    for f in Dockerfile deploy/bastelpi deploy/dockerhub scripts/dockerhub-describe.sh \
+      scripts/dockerhub-describe-test.sh .github/workflows/release-local.yml; do gone "$f"; done
+    printf 'none\n' >.image
+  else
+    gone .github/workflows/release-files.yml
+    gone .image
+    mapfile -d '' nv < <(git ls-files -z -- '*.noimage.md')
+    for v in "${nv[@]}"; do gone "$v"; done
+  fi
   mapfile -d '' variants < <(git ls-files -z -- '*.forgejo.md')
   [ "${#variants[@]}" -gt 0 ] || die "no *.forgejo.md in $dir (template too old?)"
   for v in "${variants[@]}"; do
     if [ "$forge" = forgejo ]; then git mv -f "$v" "${v%.forgejo.md}.md"; else git rm -qf "$v"; fi
   done
+  if [ "$noimage" = true ]; then
+    mapfile -d '' nv < <(git ls-files -z -- '*.noimage.md')
+    [ "${#nv[@]}" -gt 0 ] || die "no *.noimage.md in $dir (template too old for --no-image?)"
+    for v in "${nv[@]}"; do git mv -f "$v" "${v%.noimage.md}.md"; done
+  fi
   if [ "$forge" = forgejo ]; then
     gone .github/workflows/release.yml
     gone .github/workflows/dockerhub-describe.yml
@@ -95,6 +152,10 @@ else
   fi
 fi
 
+git add -A
+mapfile -d '' files < <(git grep -lzE "$markers" || true)
+for f in "${files[@]}"; do drop_markers "$f"; done
+
 mapfile -d '' files < <(git grep -lzE "$placeholders" || true)
 if [ "${#files[@]}" -gt 0 ]; then
   sed -i -e "s|__PROJEKT__|$PROJEKT|g" -e "s|__OWNER_LC__|$OWNER_LC|g" -e "s|__OWNER__|$OWNER|g" \
@@ -105,6 +166,7 @@ git add -A
 
 # Checks: nothing is pushed unless they pass.
 if git grep -nE "$placeholders" >&2; then die "placeholders left in $dir (lines above)"; fi
+if git grep -nE "$markers" >&2; then die "image markers left in $dir (lines above)"; fi
 if [ "$kind" = code ]; then
   [ "$(cat .forge 2>/dev/null)" = "$forge" ] || die ".forge in $dir is not '$forge' (does the template have .forge with __FORGE__?)"
   if [ "$forge" = forgejo ]; then
@@ -115,5 +177,18 @@ if [ "$kind" = code ]; then
     if grep -rnE '^[[:space:]]*permissions:' "$wf" >&2; then die "permissions left under $wf (lines above)"; fi
     if grep -rnF './.github/workflows/' "$wf" >&2; then die "uses of ./.github/workflows/ left under $wf (lines above)"; fi
   fi
+  if [ "$noimage" = true ]; then
+    [ "$(cat .image 2>/dev/null)" = none ] || die ".image in $dir is not 'none'"
+    for f in Dockerfile deploy/bastelpi "$wf/release-local.yml"; do
+      [ ! -e "$f" ] || die "$dir has $f (--no-image)"
+    done
+    [ -f "$wf/release-files.yml" ] || die "$dir has no $wf/release-files.yml (--no-image)"
+    if git grep -niE 'docker ?hub|hub\.docker' -- '*.md' >&2; then
+      die "Markdown files of $dir name Docker Hub (lines above, --no-image)"
+    fi
+  else
+    [ ! -e .image ] || die "$dir has .image, but no --no-image"
+    if git ls-files -- '*/release-files.yml' | grep -q .; then die "$dir has release-files.yml, but no --no-image"; fi
+  fi
 fi
-echo "$kind: filled for $forge"
+echo "$kind: filled for $forge$( [ "$noimage" = false ] || echo ", no image")"

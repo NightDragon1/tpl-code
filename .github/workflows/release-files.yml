@@ -1,0 +1,137 @@
+# SPDX-FileCopyrightText: __JAHR__ __OWNER__
+# SPDX-License-Identifier: __SPDX__
+#
+# Release of a local project without an image (new-project.sh --local --no-image,
+# .image = none) from Forgejo. Every tag v* (RC and final): full CI, then a source
+# archive of the tag (git archive, prefix <repo>-<tag>/), SHA256SUMS over all
+# artifacts, a signature of SHA256SUMS with the project's own cosign key and no
+# transparency log (bundle SHA256SUMS.sigstore.json), verified with cosign.pub in
+# the same run; then the Forgejo release with archive, SHA256SUMS and signature.
+# No image, no registry, no Docker Hub; no switch per project.
+# Forgejo has no environment approval: the protected tags v* (owner and
+# claude-code) are the gate. COSIGN_PRIVATE_KEY and COSIGN_PASSWORD are user secrets
+# of the owner and hold for all repos; cosign.pub is the public key.
+# Platform switch: Forgejo only and only with the variable LOCAL_RELEASE 'true'.
+name: Release (files)
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+concurrency:
+  group: release-files-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  version:
+    if: github.server_url != 'https://github.com' && vars.LOCAL_RELEASE == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      prerelease: ${{ steps.v.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: v
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          ver="${TAG#v}"
+          [[ "$ver" =~ ^[0-9]+\.[0-9]+(-rc[0-9]+)?$ ]] || { echo "::error::tag scheme violated: $TAG"; exit 1; }
+          grep -q 'BEGIN PUBLIC KEY' cosign.pub || { echo "::error::cosign.pub is no public key"; exit 1; }
+          pre=false; [[ "$ver" == *-rc* || "$ver" == 0.* ]] && pre=true
+          if [ "$pre" = false ]; then
+            grep -qx "## $ver" CHANGELOG.md || { echo "::error::no section '## $ver' in CHANGELOG.md"; exit 1; }
+          fi
+          { echo "version=$ver"; echo "prerelease=$pre"; } | tee -a "$GITHUB_OUTPUT"
+
+  # ref_type, not event_name: Forgejo adds this condition to every job of the
+  # called workflow, where github.event_name is workflow_call.
+  ci:
+    if: github.ref_type == 'tag' && github.server_url != 'https://github.com' && vars.LOCAL_RELEASE == 'true'
+    needs: version
+    uses: ./.github/workflows/ci.yml
+    with:
+      runner: ubuntu-26.04
+
+  publish:
+    if: github.event_name == 'push' && github.server_url != 'https://github.com' && vars.LOCAL_RELEASE == 'true'
+    needs: [version, ci]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    permissions:
+      contents: write                    # Forgejo release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Archive and SHA256SUMS
+        env:
+          TAG: ${{ github.ref_name }}
+          NAME: ${{ github.event.repository.name }}
+        run: |
+          set -euo pipefail
+          mkdir dist
+          git archive --format=tar.gz --prefix="$NAME-$TAG/" -o "dist/$NAME-$TAG.tar.gz" HEAD
+          (cd dist && sha256sum -- * > SHA256SUMS && cat SHA256SUMS)
+      # cosign as release binary, pinned by checksum, as in release-local.yml.
+      - name: cosign
+        env:
+          VERSION: 3.1.6
+          SHA256: 318a99ade4156a0c4113aa983b46c0a0830fa7896a096c63121ee47b610a94c6
+        run: |
+          set -euo pipefail
+          bin=$RUNNER_TEMP/bin; mkdir -p "$bin"
+          curl -fsSL --retry 3 -o "$bin/cosign" \
+            "https://github.com/sigstore/cosign/releases/download/v$VERSION/cosign-linux-amd64"
+          echo "$SHA256  $bin/cosign" | sha256sum --strict -c -
+          chmod +x "$bin/cosign"
+          echo "$bin" >> "$GITHUB_PATH"
+          "$bin/cosign" version
+      - name: Sign SHA256SUMS, own key, no transparency log; verify with cosign.pub
+        env:
+          COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
+          COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
+        run: |
+          set -euo pipefail
+          # A signing config without Rekor and timestamp services: nothing goes to a
+          # public Sigstore service, the signature lives only in the bundle.
+          sc=$RUNNER_TEMP/signing-config.json
+          cosign signing-config create --out "$sc"
+          cosign sign-blob --yes --key env://COSIGN_PRIVATE_KEY --signing-config "$sc" \
+            --bundle dist/SHA256SUMS.sigstore.json dist/SHA256SUMS
+          cosign verify-blob --key cosign.pub --insecure-ignore-tlog=true \
+            --bundle dist/SHA256SUMS.sigstore.json dist/SHA256SUMS
+          (cd dist && sha256sum --strict -c SHA256SUMS)
+      - name: Forgejo release with archive, SHA256SUMS and signature
+        env:
+          TOKEN: ${{ github.token }}
+          API: ${{ github.server_url }}/api/v1
+          SERVER: ${{ github.server_url }}
+          TAG: ${{ github.ref_name }}
+          NAME: ${{ github.event.repository.name }}
+          VERSION: ${{ needs.version.outputs.version }}
+          PRERELEASE: ${{ needs.version.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          if [ "$PRERELEASE" = true ]; then
+            echo "Pre-release $VERSION for testing. Not for production use." > notes.md
+          else
+            awk -v h="## $VERSION" '$0 == h { f = 1; next } /^## / { if (f) exit } f' CHANGELOG.md > notes.md
+          fi
+          # shellcheck disable=SC2016 # backticks are Markdown
+          printf '\n### Verify\n\n```sh\ncosign verify-blob --key cosign.pub --insecure-ignore-tlog=true \\\n  --bundle SHA256SUMS.sigstore.json SHA256SUMS\nsha256sum -c SHA256SUMS\n```\n' >> notes.md
+          auth=(-H "Authorization: token $TOKEN")
+          id=$(jq -n --arg t "$TAG" --arg n "$VERSION" --rawfile b notes.md --argjson p "$PRERELEASE" \
+              '{tag_name: $t, name: $n, body: $b, prerelease: $p}' |
+            curl -fsS -X POST "${auth[@]}" -H 'Content-Type: application/json' --data-binary @- \
+              "$API/repos/$GITHUB_REPOSITORY/releases" | jq -r .id)
+          for f in dist/*; do
+            n=$(basename "$f")
+            curl -fsS -X POST "${auth[@]}" -F "attachment=@$f" \
+              "$API/repos/$GITHUB_REPOSITORY/releases/$id/assets?name=$n" >/dev/null
+            echo "attached: $n"
+          done
+          echo "release $TAG: $id ($SERVER/$GITHUB_REPOSITORY/releases/tag/$TAG)"

@@ -3,26 +3,31 @@
 # SPDX-License-Identifier: __SPDX__
 #
 # Template only; removed from every project it makes. Simulates
-# new-project.sh --local or --github on a copy of this repository with test
-# values (scripts/template-fill.sh, the same script new-project.sh runs), then
-# checks the layout of the mode, runs actionlint on the resulting workflows,
-# and make lint test acceptance and scripts/dockerhub-describe-test.sh in it.
-# First it tests the permissions removal of the fill script on a fixture.
-#   scripts/template-check.sh local|github
-# Needs actionlint. Never pushes; the copy is deleted.
+# new-project.sh --local, --local --no-image or --github on a copy of this
+# repository with test values (scripts/template-fill.sh, the same script
+# new-project.sh runs), then checks the layout of the mode, runs actionlint on
+# the resulting workflows, and make lint test acceptance and (with an image)
+# scripts/dockerhub-describe-test.sh, without an image shellcheck on every *.sh
+# (as the lint job of ci.yml) in it. First it tests the permissions removal and
+# the image markers of the fill script on fixtures.
+#   scripts/template-check.sh local|local-no-image|github
+# Needs actionlint; local-no-image also shellcheck. Never pushes; the copy is deleted.
 set -euo pipefail
 die() { echo "FAIL: $*" >&2; exit 1; }
-[ $# -eq 1 ] || die "usage: template-check.sh local|github"
+[ $# -eq 1 ] || die "usage: template-check.sh local|local-no-image|github"
 mode=$1
+fill_opts=()
 case $mode in
   local) forge=forgejo; image=dockerreg.services.shgnet:11001/example/demo-app ;;
+  local-no-image) forge=forgejo; image=dockerreg.services.shgnet:11001/example/demo-app; fill_opts=(--no-image) ;;
   github) forge=github; image=docker.io/example/demo-app ;;
-  *) die "mode must be local or github" ;;
+  *) die "mode must be local, local-no-image or github" ;;
 esac
 # No git setting of the caller reaches the copy.
 while IFS= read -r v; do unset "$v"; done < <(env | awk -F= '/^GIT_/ { print $1 }')
 root=$(cd "$(dirname "$0")/.." && pwd)
 command -v actionlint >/dev/null || die "actionlint is missing"
+if [ "$mode" = local-no-image ]; then command -v shellcheck >/dev/null || die "shellcheck is missing"; fi
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
@@ -86,19 +91,73 @@ jobs:
 YAML
 drop_permissions "$tmp/in.yml"
 diff -u "$tmp/want.yml" "$tmp/in.yml" || die "drop_permissions: unexpected result (diff above)"
+
+echo "== image markers (fixture)"
+# shellcheck source=/dev/null # only the function drop_markers
+source <(sed -n '/^drop_markers() {/,/^}/p' "$root/scripts/template-fill.sh")
+declare -F drop_markers >/dev/null || die "drop_markers not found in scripts/template-fill.sh"
+cat >"$tmp/m.txt" <<'TXT'
+a
+b   # image-only
+c # no-image-only
+# >>> image-only
+d
+# <<< image-only
+<!-- >>> no-image-only -->
+e
+<!-- <<< no-image-only -->
+f # image-only-not
+TXT
+for noimage in false true; do
+  cp "$tmp/m.txt" "$tmp/m.$noimage"
+  drop_markers "$tmp/m.$noimage"
+done
+[ "$(tr '\n' ' ' <"$tmp/m.false")" = 'a b d f # image-only-not ' ] || die "drop_markers with an image: $(cat "$tmp/m.false")"
+[ "$(tr '\n' ' ' <"$tmp/m.true")" = 'a c e f # image-only-not ' ] || die "drop_markers without an image: $(cat "$tmp/m.true")"
 cp -a "$root/." "$tmp/p"
 cd "$tmp/p"
 git add -A   # the copy as it would be committed
 cp "$root/scripts/template-fill.sh" "$tmp/template-fill.sh"
 PROJEKT=demo-app OWNER=Example OWNER_LC=example DOCKERHUB_NS=example JAHR=2026 SPDX=MIT IMAGE=$image \
-  bash "$tmp/template-fill.sh" code "$forge" "$tmp/p"
+  bash "$tmp/template-fill.sh" "${fill_opts[@]}" code "$forge" "$tmp/p"
 
 for f in scripts/template-fill.sh scripts/template-check.sh .github/workflows/template.yml \
   .forgejo/workflows/template.yml; do
   [ ! -e "$f" ] || die "template-only file $f is still there"
 done
-[ -z "$(git ls-files -- '*.forgejo.md')" ] || die "*.forgejo.md left"
-if [ "$mode" = local ]; then
+[ -z "$(git ls-files -- '*.forgejo.md' '*.noimage.md')" ] || die "*.forgejo.md or *.noimage.md left"
+if [ "$mode" = local-no-image ]; then
+  [ ! -e .github/workflows ] || die ".github/workflows exists"
+  for f in ci nightly size release-files; do [ -f ".forgejo/workflows/$f.yml" ] || die ".forgejo/workflows/$f.yml missing"; done
+  for f in release dockerhub-describe release-local; do [ ! -e ".forgejo/workflows/$f.yml" ] || die "$f.yml must go with --no-image"; done
+  for f in Dockerfile deploy/bastelpi deploy/dockerhub scripts/dockerhub-describe.sh scripts/dockerhub-describe-test.sh; do
+    [ ! -e "$f" ] || die "$f must go with --no-image"
+  done
+  [ "$(cat .image)" = none ] || die ".image is not none"
+  if grep -rn 'permissions:' .forgejo/workflows; then die "permissions: under .forgejo/workflows"; fi
+  grep -qE '^    uses: \./\.forgejo/workflows/ci\.yml$' .forgejo/workflows/release-files.yml ||
+    die "release-files.yml does not call ./.forgejo/workflows/ci.yml"
+  grep -q 'shellcheck of every \*.sh' .forgejo/workflows/ci.yml || die "ci.yml: no shellcheck step in lint"
+  if grep -q 'dockerhub-describe-test' .forgejo/workflows/ci.yml; then die "ci.yml still runs dockerhub-describe-test.sh"; fi
+  if grep -qE '^ *- (image|image-all|sbom)$' .forgejo/workflows/ci.yml .forgejo/workflows/nightly.yml; then
+    die "image targets left in the matrices of ci.yml or nightly.yml"
+  fi
+  grep -q '^## Gestreamte Skripte' CLAUDE.md || die "CLAUDE.md: no rules for streamed scripts"
+  grep -q 'raw/tag/<tag>/<path> | bash' README.md || die "README.md: no curl call of a script"
+  for f in ci nightly size release-files; do
+    [ "$(grep -c '^$' ".forgejo/workflows/$f.yml")" = "$(grep -c '^$' "$root/.github/workflows/$f.yml")" ] ||
+      die "blank lines lost in .forgejo/workflows/$f.yml"
+  done
+  workflows=(.forgejo/workflows/*.yml)
+else
+  [ ! -e .image ] || die ".image exists with an image"
+  if git ls-files | grep -q 'release-files\.yml$'; then die "release-files.yml must go with an image"; fi
+  if grep -q 'Gestreamte Skripte' CLAUDE.md; then die "CLAUDE.md: rules for streamed scripts with an image"; fi
+  if grep -q 'image-only' .github/workflows/*.yml .forgejo/workflows/*.yml 2>/dev/null; then die "image markers left"; fi
+fi
+if [ "$mode" = local-no-image ]; then
+  : # checked above
+elif [ "$mode" = local ]; then
   [ ! -e .github/workflows ] || die ".github/workflows exists"
   for f in ci nightly size release-local; do [ -f ".forgejo/workflows/$f.yml" ] || die ".forgejo/workflows/$f.yml missing"; done
   for f in release dockerhub-describe; do [ ! -e ".forgejo/workflows/$f.yml" ] || die "$f.yml must go with --local"; done
@@ -126,8 +185,14 @@ echo "== actionlint ${workflows[*]}"
 # Config by path: with --local there is no .github/workflows to find it from.
 actionlint -config-file .github/actionlint.yaml "${workflows[@]}"
 
+if [ "$mode" = local-no-image ]; then
+  echo "== shellcheck of every *.sh ($mode, as the lint job)"
+  git ls-files -z -- '*.sh' | xargs -0 -r shellcheck -x
+fi
 echo "== make lint test acceptance ($mode)"
 make lint test acceptance
-echo "== scripts/dockerhub-describe-test.sh ($mode)"
-scripts/dockerhub-describe-test.sh
+if [ "$mode" != local-no-image ]; then
+  echo "== scripts/dockerhub-describe-test.sh ($mode)"
+  scripts/dockerhub-describe-test.sh
+fi
 echo "template check $mode: ok"

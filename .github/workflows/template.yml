@@ -2,10 +2,11 @@
 # SPDX-License-Identifier: __SPDX__
 #
 # Template only; scripts/template-fill.sh removes it from every project.
-# Makes a project from this template for new-project.sh --local and --github
-# (scripts/template-check.sh, the same fill script new-project.sh runs), checks
-# its workflows with actionlint and runs make lint test acceptance and
-# scripts/dockerhub-describe-test.sh in it.
+# Makes a project from this template for new-project.sh --local, --local
+# --no-image and --github (scripts/template-check.sh, the same fill script
+# new-project.sh runs), checks its workflows with actionlint and runs make lint
+# test acceptance and, with an image, scripts/dockerhub-describe-test.sh in it;
+# without an image shellcheck on every *.sh, as the lint job of ci.yml.
 # Platform switch as ci.yml: always on Forgejo; on GitHub only with CI_ON_GITHUB.
 name: Template
 on:
@@ -26,7 +27,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [local, github]
+        mode: [local, local-no-image, github]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -46,6 +47,20 @@ jobs:
           tar -xzf "$tgz" -C "$bin" actionlint
           echo "$bin" >> "$GITHUB_PATH"
           "$bin/actionlint" --version
+      # shellcheck as release archive, pinned by checksum, as in the lint job of ci.yml.
+      - name: shellcheck
+        env:
+          VERSION: 0.11.0
+          SHA256: 8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198
+        run: |
+          set -euo pipefail
+          bin=$RUNNER_TEMP/bin; mkdir -p "$bin"
+          txz=$RUNNER_TEMP/shellcheck.tar.xz
+          curl -fsSL --retry 3 -o "$txz" \
+            "https://github.com/koalaman/shellcheck/releases/download/v$VERSION/shellcheck-v$VERSION.linux.x86_64.tar.xz"
+          echo "$SHA256  $txz" | sha256sum --strict -c -
+          tar -xJf "$txz" -C "$bin" --strip-components=1 "shellcheck-v$VERSION/shellcheck"
+          "$bin/shellcheck" --version
       - env:
           MODE: ${{ matrix.mode }}
         run: scripts/template-check.sh "$MODE"
