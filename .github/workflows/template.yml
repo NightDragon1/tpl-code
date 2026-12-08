@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: __SPDX__
 #
 # Template only; scripts/template-fill.sh removes it from every project.
-# Makes a project from this template for forge/new-project.sh
-# (NightDragon/scripts, see forge/README.md) --local, --local --no-image
+# Makes a project from this template for repotools/new-project.sh
+# (NightDragon/scripts, see repotools/README.md) --local, --local --no-image
 # and --github (scripts/template-check.sh, the same fill script
 # new-project.sh runs), checks its workflows with actionlint and runs make lint
 # test acceptance and, with an image, scripts/dockerhub-describe-test.sh in it;
