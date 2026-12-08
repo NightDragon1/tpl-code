@@ -3,13 +3,18 @@
 # SPDX-License-Identifier: __SPDX__
 #
 # Template only; removed from every project it makes. Turns a fresh copy of a
-# template into a project, the same way for new-project.sh (tpl-concept) and
-# for the template check of this repository (scripts/template-check.sh):
+# template into a project, the same way for forge/new-project.sh in
+# NightDragon/scripts and for the template check of this repository
+# (scripts/template-check.sh). new-project.sh runs streamed from a tag, see
+# forge/README.md there:
+#   export SCRIPTS_REF=<tag> && curl -fsSL "https://git.services.shgnet:11110/NightDragon/scripts/raw/tag/$SCRIPTS_REF/forge/new-project.sh" | bash -s -- --local <projekt>
+# Call of this script:
 #   template-fill.sh [--no-image] code|concept forgejo|github DIR
 # DIR is a git work tree of tpl-code (code) or tpl-concept (concept); the
 # script stages its changes and never commits or pushes. Needs PROJEKT, OWNER,
 # OWNER_LC, DOCKERHUB_NS, JAHR, SPDX and IMAGE in the environment.
-#   concept   bootstrap/ goes.
+#   concept   bootstrap/ goes, if an older copy still has it (the scripts
+#             moved to NightDragon/scripts forge/).
 #   code      the template-only files go; X.forgejo.md becomes X.md (forgejo)
 #             or goes (github).
 #   code, forgejo (new-project.sh --local): release.yml and

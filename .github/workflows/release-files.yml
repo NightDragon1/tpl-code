@@ -1,7 +1,8 @@
 # SPDX-FileCopyrightText: __JAHR__ __OWNER__
 # SPDX-License-Identifier: __SPDX__
 #
-# Release of a local project without an image (new-project.sh --local --no-image,
+# Release of a local project without an image (forge/new-project.sh of
+# NightDragon/scripts --local --no-image,
 # .image = none) from Forgejo. Every tag v* (RC and final): full CI, then a source
 # archive of the tag (git archive, prefix <repo>-<tag>/), SHA256SUMS over all
 # artifacts, a signature of SHA256SUMS with the project's own cosign key and no

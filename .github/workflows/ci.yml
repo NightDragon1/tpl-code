@@ -8,7 +8,7 @@
 # The job size lives in size.yml: release.yml calls this workflow with
 # contents: read only, and GitHub rejects a called job asking for more.
 # Platform switch: always on Forgejo; on GitHub only via release.yml or CI_ON_GITHUB.
-# Manual start: new-project.sh starts the first run of a new project when its
+# Manual start: forge/new-project.sh (NightDragon/scripts) starts the first run of a new project when its
 # first push found Actions still off (GitHub) and no run came.
 name: CI
 on:

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: __SPDX__
 #
 # Template only; removed from every project it makes. Simulates
-# new-project.sh --local, --local --no-image or --github on a copy of this
+# forge/new-project.sh (NightDragon/scripts, see forge/README.md) --local, --local --no-image or --github on a copy of this
 # repository with test values (scripts/template-fill.sh, the same script
 # new-project.sh runs), then checks the layout of the mode, runs actionlint on
 # the resulting workflows, and make lint test acceptance and (with an image)

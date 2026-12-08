@@ -191,7 +191,8 @@ own() {
 own this-repository
 
 # Forgejo variant of this repository: *.forgejo.md in the template, the plain
-# files in a project made with new-project.sh --local, none with --github.
+# files in a project made with forge/new-project.sh (NightDragon/scripts)
+# --local, none with --github.
 root="$here/.."
 if [ -f "$root/README.forgejo.md" ]; then fv=.forgejo
 elif [ "$(cat "$root/.forge" 2>/dev/null)" = forgejo ]; then fv=
