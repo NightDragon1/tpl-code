@@ -12,6 +12,5 @@
     "ask": [
       "Bash(gh api -X *)", "Bash(git -c *)", "Bash(bash -c *)", "Bash(sh -c *)"
     ]
-  },
-  "sandbox": { "enabled": true }
+  }
 }
