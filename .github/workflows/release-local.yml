@@ -5,10 +5,13 @@
 # multi-arch images to the local registry, signatures and SBOM attestations with
 # the project's own cosign key and no transparency log, verification with
 # cosign.pub. Only after that, with the variable PUBLISH_FROM_FORGEJO, the image
-# index is copied unchanged (same digest) to Docker Hub and signed and attested
-# there with the same key and an entry in the public Sigstore Rekor log (default
-# signing config of cosign 3), verified with cosign.pub and the log. Anything
-# failing before the copy leaves Docker Hub untouched. Then the Forgejo release;
+# index is copied unchanged by digest, without a tag, to Docker Hub and signed and
+# attested there with the same key and an entry in the public Sigstore Rekor log
+# (default signing config of cosign 3), verified with cosign.pub and the log; only
+# then does it get its tags on Docker Hub, so a failed signature leaves no public
+# tag. Anything failing before the copy leaves Docker Hub untouched. The local
+# registry gets its tags with the build: the runner builds with the docker driver
+# of its dind, which trusts the root CA but cannot push by digest. Then the Forgejo release;
 # last, for a final version, the Docker Hub description, so a failure there
 # cannot stop the release. It uses its own token DOCKERHUB_DESCRIBE_TOKEN (Read,
 # Write, Delete); DOCKERHUB_TOKEN (Read & Write) only pushes. Without
@@ -113,6 +116,9 @@ jobs:
     uses: ./.github/workflows/ci.yml
     with:
       runner: ubuntu-26.04
+    secrets:
+      DOCKERHUB_PULL_USERNAME: ${{ secrets.DOCKERHUB_PULL_USERNAME }}
+      DOCKERHUB_PULL_TOKEN: ${{ secrets.DOCKERHUB_PULL_TOKEN }}
 
   publish:
     if: github.event_name == 'push' && github.server_url != 'https://github.com' && vars.LOCAL_RELEASE == 'true'
@@ -218,22 +224,16 @@ jobs:
           registry: docker.io
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
-      - name: Copy the image index to Docker Hub, same digest
+      - name: Copy the image index to Docker Hub by digest, no tag yet
         if: needs.version.outputs.hub_on == 'true'
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
           REG: ${{ needs.version.outputs.reg }}
-          HUB_TAGS: ${{ needs.version.outputs.hub_tags }}
+          HUB: ${{ needs.version.outputs.hub }}
         run: |
           set -euo pipefail
-          IFS=, read -ra refs <<<"$HUB_TAGS"
-          args=(); for ref in "${refs[@]}"; do args+=(--tag "$ref"); done
-          docker buildx imagetools create "${args[@]}" "$REG@$DIGEST"
-          for ref in "${refs[@]}"; do
-            got="sha256:$(docker buildx imagetools inspect --raw "$ref" | sha256sum | cut -d' ' -f1)"
-            [ "$got" = "$DIGEST" ] || { echo "::error::$ref has digest $got, wanted $DIGEST"; exit 1; }
-            echo "copied: $ref@$got"
-          done
+          docker buildx imagetools create --tag "$HUB@$DIGEST" "$REG@$DIGEST"
+          echo "copied: $HUB@$DIGEST"
       - name: Sign and attest on Docker Hub, own key, public Rekor log
         if: needs.version.outputs.hub_on == 'true'
         env:
@@ -263,26 +263,37 @@ jobs:
                 --type spdxjson --predicate "$f" "$REPO@$pd"
             done
           ls "$NAME"-*.spdx.json
-      - name: Verify Docker Hub with cosign.pub and the Rekor log
+      - name: Verify Docker Hub with cosign.pub and the Rekor log, by digest
         if: needs.version.outputs.hub_on == 'true'
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
-          TAGS: ${{ needs.version.outputs.hub_tags }}
           REPO: ${{ needs.version.outputs.hub }}
         run: |
           set -euo pipefail
           # Default verification: key and the Rekor entry (no --insecure-ignore-tlog).
-          IFS=, read -ra refs <<<"$TAGS"
-          for ref in "${refs[@]}"; do
-            cosign verify --key cosign.pub "$ref" >/dev/null
-            echo "signed, in Rekor: $ref"
-          done
+          cosign verify --key cosign.pub "$REPO@$DIGEST" >/dev/null
+          echo "signed, in Rekor: $REPO@$DIGEST"
           docker buildx imagetools inspect --raw "$REPO@$DIGEST" |
             jq -r '.manifests[] | select(.platform.os != "unknown") | .digest' |
             while read -r pd; do
               cosign verify-attestation --key cosign.pub --type spdxjson "$REPO@$pd" >/dev/null
               echo "SBOM attested: $REPO@$pd"
             done
+      - name: Tags on Docker Hub on the verified index, same digest
+        if: needs.version.outputs.hub_on == 'true'
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          REPO: ${{ needs.version.outputs.hub }}
+          TAGS: ${{ needs.version.outputs.hub_tags }}
+        run: |
+          set -euo pipefail
+          IFS=, read -ra refs <<<"$TAGS"
+          for ref in "${refs[@]}"; do
+            docker buildx imagetools create --tag "$ref" "$REPO@$DIGEST"
+            got="sha256:$(docker buildx imagetools inspect --raw "$ref" | sha256sum | cut -d' ' -f1)"
+            [ "$got" = "$DIGEST" ] || { echo "::error::$ref has digest $got, wanted $DIGEST"; exit 1; }
+            echo "tagged: $ref"
+          done
           if docker buildx imagetools inspect "$REPO:latest" >/dev/null 2>&1; then
             echo "::error::$REPO:latest exists"; exit 1
           fi

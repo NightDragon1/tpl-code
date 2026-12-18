@@ -115,9 +115,10 @@ with the repository variable `LOCAL_RELEASE` = `true`. A tag `v*` runs the full 
 `dockerreg.services.shgnet:11001/__OWNER_LC__/__PROJEKT__`, signs each image and attaches an
 SBOM attestation with the owner's cosign key and verifies both with `cosign.pub`. Only
 then, with `PUBLISH_FROM_FORGEJO` = `true`, it copies the image index unchanged (same
-digest) to `docker.io/__DOCKERHUB_NS__/__PROJEKT__`, signs and attests it there with the
-same key and an entry in the public Sigstore transparency log (Rekor), and verifies both;
-if anything fails before the copy, nothing reaches Docker Hub. Then it creates the
+digest, no tag yet) to `docker.io/__DOCKERHUB_NS__/__PROJEKT__`, signs and attests it there
+with the same key and an entry in the public Sigstore transparency log (Rekor), verifies
+both and only then sets the tags there; if anything fails before the copy, nothing
+reaches Docker Hub, and a failed signature there leaves no tag. Then it creates the
 Forgejo release with the SBOMs and last, for a final version, sets the Docker Hub
 description, so a failure there cannot stop the release. A manual start is a dry run without login, push or signature. Forgejo has no environment
 approval: the protected tags `v*` (owner and `claude-code`) are the gate.
@@ -130,10 +131,11 @@ approval: the protected tags `v*` (owner and `claude-code`) are the gate.
 | `COSIGN_PRIVATE_KEY`, `COSIGN_PASSWORD` | user secrets | cosign key pair of the owner |
 | `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN` | user secrets | Docker Hub push, token with Read & Write, only with `PUBLISH_FROM_FORGEJO` |
 | `DOCKERHUB_DESCRIBE_TOKEN` | user secret | Docker Hub description, token with Read, Write, Delete; without it the step checks the texts and skips with a warning |
+| `DOCKERHUB_PULL_USERNAME`, `DOCKERHUB_PULL_TOKEN` | repository secrets | CI and nightly pull from Docker Hub signed in, against the account's limit; token only with "Public Repo Read-only"; without them the pulls stay anonymous |
 
-All secrets are user secrets of the owner in Forgejo and hold for every repo; nothing
-is set per repo. One cosign key pair serves all projects: `cosign.pub` in this
-repository is its public key, `cosign.key` and its password are the user secrets and
+The release secrets are user secrets of the owner in Forgejo and hold for every repo;
+only the two pull secrets are set per repo. One cosign key pair serves all projects:
+`cosign.pub` in this repository is its public key, `cosign.key` and its password are the user secrets and
 are never committed. If `cosign.pub` is not a public key, the workflow stops before
 anything is built. In the local registry the signatures are not in a transparency log,
 so verification there skips the log check:

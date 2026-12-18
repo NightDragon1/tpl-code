@@ -107,6 +107,13 @@ Requirements: <tools with versions, e.g. Go 1.x, Node.js xx, Docker with Buildx>
 
 <Build specifics in a few sentences.>
 
+CI and nightly pull from Docker Hub signed in, so the pulls count against the account,
+not the runner's shared anonymous limit:
+
+| Name | Kind | Purpose |
+|---|---|---|
+| `DOCKERHUB_PULL_USERNAME`, `DOCKERHUB_PULL_TOKEN` | repository secrets | Docker Hub login for pulls; token only with "Public Repo Read-only"; without them the pulls stay anonymous |
+
 ## License
 
 [<License name>](LICENSE) (`__SPDX__`). <What else it covers, e.g. images and documentation.>

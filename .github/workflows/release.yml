@@ -4,6 +4,8 @@
 # Tag v* (RC and final): full CI, then after the owner's approval in the
 # environment release multi-arch images to ghcr.io and Docker Hub, keyless
 # signatures, SBOM attestations, verification and the GitHub release.
+# The images are pushed by digest only, signed, attested and verified; only
+# then do they get their tags, so a failed signature leaves no public tag.
 # Image names come from the repository; the OCI label source is set here.
 # Manual start: dry run, builds both platforms without login, push or signature.
 # Platform switch: GitHub only (github.server_url), deliberately without a variable.
@@ -90,6 +92,9 @@ jobs:
     uses: ./.github/workflows/ci.yml
     with:
       runner: ubuntu-26.04
+    secrets:
+      DOCKERHUB_PULL_USERNAME: ${{ secrets.DOCKERHUB_PULL_USERNAME }}
+      DOCKERHUB_PULL_TOKEN: ${{ secrets.DOCKERHUB_PULL_TOKEN }}
 
   publish:
     if: github.event_name == 'push' && github.server_url == 'https://github.com'
@@ -117,13 +122,13 @@ jobs:
           registry: docker.io
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
+      # Push by digest: both registries get the index, no tag yet.
       - id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ needs.version.outputs.tags }}
+          outputs: type=image,"name=${{ needs.version.outputs.ghcr }},${{ needs.version.outputs.hub }}",push-by-digest=true,name-canonical=true,push=true
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.version=${{ needs.version.outputs.version }}
@@ -157,6 +162,39 @@ jobs:
               done
           done
           ls "$NAME"-*.spdx.json
+      - name: Verify signatures and SBOM attestations by digest
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          GHCR: ${{ needs.version.outputs.ghcr }}
+          HUB: ${{ needs.version.outputs.hub }}
+        run: |
+          set -euo pipefail
+          id="^https://github\\.com/${GITHUB_REPOSITORY//./\\.}/\\.github/workflows/release\\.yml@refs/tags/"
+          iss=https://token.actions.githubusercontent.com
+          for repo in "$GHCR" "$HUB"; do
+            cosign verify "$repo@$DIGEST" --certificate-identity-regexp "$id" --certificate-oidc-issuer "$iss" >/dev/null
+            echo "signed: $repo@$DIGEST"
+            docker buildx imagetools inspect --raw "$repo@$DIGEST" |
+              jq -r '.manifests[] | select(.platform.os != "unknown") | .digest' |
+              while read -r pd; do
+                cosign verify-attestation --type spdxjson "$repo@$pd" \
+                  --certificate-identity-regexp "$id" --certificate-oidc-issuer "$iss" >/dev/null
+                echo "SBOM attested: $repo@$pd"
+              done
+          done
+      - name: Tags on the verified index, same digest
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          TAGS: ${{ needs.version.outputs.tags }}
+        run: |
+          set -euo pipefail
+          IFS=, read -ra refs <<<"$TAGS"
+          for ref in "${refs[@]}"; do
+            docker buildx imagetools create --tag "$ref" "${ref%:*}@$DIGEST"
+            got="sha256:$(docker buildx imagetools inspect --raw "$ref" | sha256sum | cut -d' ' -f1)"
+            [ "$got" = "$DIGEST" ] || { echo "::error::$ref has digest $got, wanted $DIGEST"; exit 1; }
+            echo "tagged: $ref"
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sbom

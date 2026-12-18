@@ -23,6 +23,13 @@ on:
         type: string
         required: false
         default: ""
+    # >>> image-only
+    secrets:
+      DOCKERHUB_PULL_USERNAME:
+        required: false
+      DOCKERHUB_PULL_TOKEN:
+        required: false
+    # <<< image-only
 permissions:
   contents: read
 concurrency:
@@ -162,4 +169,20 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # >>> image-only
+      # Docker Hub pulls count against the account, not the shared anonymous
+      # limit of the runner's address (HTTP 429). Without the secrets (a fork,
+      # a project without them) the pulls stay anonymous.
+      - name: Docker Hub sign-in check
+        id: hub
+        env:
+          HUB_TOKEN: ${{ secrets.DOCKERHUB_PULL_TOKEN }}
+        run: echo "set=${HUB_TOKEN:+true}" >> "$GITHUB_OUTPUT"
+      - if: steps.hub.outputs.set == 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: docker.io
+          username: ${{ secrets.DOCKERHUB_PULL_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_PULL_TOKEN }}
+      # <<< image-only
       - run: make ${{ matrix.target }}
