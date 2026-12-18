@@ -116,9 +116,7 @@ jobs:
     uses: ./.github/workflows/ci.yml
     with:
       runner: ubuntu-26.04
-    secrets:
-      DOCKERHUB_PULL_USERNAME: ${{ secrets.DOCKERHUB_PULL_USERNAME }}
-      DOCKERHUB_PULL_TOKEN: ${{ secrets.DOCKERHUB_PULL_TOKEN }}
+    secrets: inherit
 
   publish:
     if: github.event_name == 'push' && github.server_url != 'https://github.com' && vars.LOCAL_RELEASE == 'true'
