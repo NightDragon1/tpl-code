@@ -11,7 +11,9 @@ Vor jedem Commit: make lint test. Generierten Code mit stagen.
 ## Regeln
 - Einfachste Form, die die Anforderung erfuellt. Keine unbestellten Funktionen.
 - Sicherheitsentscheidungen nur ueber die Kernmodule: <Liste>.
-- Jede neue Quelldatei mit SPDX-Header. Commit nennt die Anforderungs-ID.
+- Jede neue Quelldatei mit SPDX-Header.
+- PR-Titel: type(scope): what, <= 128 Zeichen, Kern in den ersten 50, ohne IDs;
+  IDs in die erste Zeile des PR-Texts.
 - Tests entfernen GIT_* vor jedem git-Aufruf und schreiben nie in die git-Config.
 - Code, Kommentare, Commits, PRs, Nutzerdoku: Englisch.
 - Tests nie abschwaechen oder loeschen, um gruen zu werden.
