@@ -7,6 +7,7 @@
 # release; without it the texts are checked and Docker Hub is skipped.
 # Platform switch: GitHub only (github.server_url), deliberately without a variable.
 name: Docker Hub description
+run-name: '[Docker Hub description, manual] - Setting the description texts'
 on:
   workflow_dispatch:
     inputs:

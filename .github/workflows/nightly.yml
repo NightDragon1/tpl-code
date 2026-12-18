@@ -3,6 +3,9 @@
 #
 # Platform switch: long on Forgejo or with CI_ON_GITHUB; watchdog only on GitHub with it.
 name: Nightly
+run-name: >-
+  ${{ github.event_name == 'schedule' && format('[Nightly, #{0}] - Long tests, audit, SBOM', github.run_number)
+  || '[Nightly, manual] - Long tests, audit, SBOM' }}
 on:
   schedule:
     - cron: '17 2 * * *'

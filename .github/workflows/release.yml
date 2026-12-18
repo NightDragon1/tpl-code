@@ -10,6 +10,9 @@
 # Manual start: dry run, builds both platforms without login, push or signature.
 # Platform switch: GitHub only (github.server_url), deliberately without a variable.
 name: Release
+run-name: >-
+  ${{ github.event_name == 'push' && format('[Release, {0}] - {1}', github.ref_name, contains(github.ref_name, '-rc') && 'Publishing release candidate' || 'Publishing release')
+  || format('[Release, manual] - {0} dry run', inputs.tag) }}
 on:
   push:
     tags: ['v*']

@@ -14,6 +14,8 @@
 # of the owner and hold for all repos; cosign.pub is the public key.
 # Platform switch: Forgejo only and only with the variable LOCAL_RELEASE 'true'.
 name: Release (files)
+run-name: >-
+  ${{ format('[Release (files), {0}] - {1}', github.ref_name, contains(github.ref_name, '-rc') && 'Publishing release candidate' || 'Publishing release') }}
 on:
   push:
     tags: ['v*']

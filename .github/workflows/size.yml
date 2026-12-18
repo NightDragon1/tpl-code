@@ -6,6 +6,8 @@
 # whole release if a called job asks for pull-requests: write.
 # Platform switch: always on Forgejo; on GitHub only with CI_ON_GITHUB.
 name: Size
+run-name: >-
+  ${{ format('[Size, PR #{0}] - Counting changed lines and title', github.event.pull_request.number) }}
 on:
   pull_request:
 permissions:
@@ -54,4 +56,33 @@ jobs:
               curl -fsS -X POST -H "Authorization: token $GH_TOKEN" -H 'Content-Type: application/json' \
                 -d '{"labels":["over-limit"]}' "$SERVER/api/v1/repos/$GITHUB_REPOSITORY/issues/$PR/labels" >/dev/null
             fi
+          fi
+      # The title becomes the squash commit title: type(scope): what, at most 128
+      # characters, the core in the first 50. Violation: label title-format and a
+      # warning. The title comes in by env only, never into the script text.
+      - name: Title
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SERVER: ${{ github.server_url }}
+          PR: ${{ github.event.pull_request.number }}
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          pattern='^(feat|fix|docs|chore|ci|refactor|test|perf|build|revert)(\([a-z0-9._/-]+\))?!?: .+$'
+          len=${#TITLE}
+          echo "title, $len characters: $TITLE"
+          bad=
+          [[ "$TITLE" =~ $pattern ]] || bad="not type(scope): what"
+          [ "$len" -le 128 ] || bad="${bad:+$bad, }$len characters, over 128"
+          if [ -n "$bad" ]; then
+            echo "::warning::pull request title: $bad"
+            if [ "$SERVER" = https://github.com ]; then
+              gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PR/labels" -f 'labels[]=title-format' >/dev/null
+            else                                                          # Forgejo takes label names
+              curl -fsS -X POST -H "Authorization: token $GH_TOKEN" -H 'Content-Type: application/json' \
+                -d '{"labels":["title-format"]}' "$SERVER/api/v1/repos/$GITHUB_REPOSITORY/issues/$PR/labels" >/dev/null
+            fi
+          fi
+          if [ "$len" -gt 50 ]; then
+            echo "::notice::$len characters: the core of the title belongs in the first 50 characters"
           fi

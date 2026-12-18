@@ -10,6 +10,10 @@
 # without an image shellcheck on every *.sh, as the lint job of ci.yml.
 # Platform switch as ci.yml: always on Forgejo; on GitHub only with CI_ON_GITHUB.
 name: Template
+run-name: >-
+  ${{ github.event_name == 'pull_request' && format('[Template, PR #{0}] - {1}', github.event.pull_request.number, github.event.pull_request.title)
+  || github.event_name == 'push' && '[Template, main] - Checking generated projects'
+  || '[Template, manual] - Checking generated projects' }}
 on:
   pull_request:
   push:

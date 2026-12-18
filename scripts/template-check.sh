@@ -180,6 +180,13 @@ else
   workflows=(.github/workflows/*.yml)
 fi
 [ "$(cat .forge)" = "$forge" ] || die ".forge is not $forge"
+# Run names [<workflow>, <target>] - <content> stay in every generated workflow.
+for f in "${workflows[@]}"; do
+  grep -qE '^run-name: ' "$f" || die "$f has no run-name"
+  cmp -s <(sed -n '/^run-name: /,/^on:$/p' "$f") \
+    <(sed -n '/^run-name: /,/^on:$/p' "$root/.github/workflows/$(basename "$f")") ||
+    die "run-name of $f differs from the template"
+done
 
 echo "== actionlint ${workflows[*]}"
 # Config by path: with --local there is no .github/workflows to find it from.
