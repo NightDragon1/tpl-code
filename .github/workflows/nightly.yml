@@ -4,7 +4,7 @@
 # Platform switch: long on Forgejo or with CI_ON_GITHUB; watchdog only on GitHub with it.
 name: Nightly
 run-name: >-
-  ${{ github.event_name == 'schedule' && format('[Nightly, #{0}] - Long tests, audit, SBOM', github.run_number)
+  ${{ github.event_name == 'schedule' && format('[Nightly, Run {0}] - Long tests, audit, SBOM', github.run_number)
   || '[Nightly, manual] - Long tests, audit, SBOM' }}
 on:
   schedule:
@@ -48,8 +48,9 @@ jobs:
       - run: make ${{ matrix.target }}
 
   # Cancels every run older than 60 minutes that still runs or waits. Runs of
-  # the workflow "Release" wait in the environment for the owner's approval
-  # and are left alone; the name must match name: in release.yml.
+  # .github/workflows/release.yml wait in the environment for the owner's
+  # approval and are left alone; the filter goes by the workflow file's path,
+  # not its name, because gh run list has no path field and names can change.
   watchdog:
     if: github.server_url == 'https://github.com' && vars.CI_ON_GITHUB == 'true'
     runs-on: ubuntu-26.04
@@ -63,8 +64,7 @@ jobs:
           set -euo pipefail
           limit=$(date -u -d '60 minutes ago' +%Y-%m-%dT%H:%M:%SZ)
           for s in in_progress queued waiting; do
-            gh run list -R "$GITHUB_REPOSITORY" --status "$s" --limit 100 \
-              --json databaseId,createdAt,workflowName \
-              --jq ".[] | select(.createdAt < \"$limit\" and .workflowName != \"Release\") | .databaseId" |
+            gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs?status=$s&created=<$limit&per_page=100" \
+              --jq '.workflow_runs[] | select(.path != ".github/workflows/release.yml") | .id' |
               xargs -r -n1 gh run cancel -R "$GITHUB_REPOSITORY" || true
           done

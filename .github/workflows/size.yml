@@ -7,7 +7,7 @@
 # Platform switch: always on Forgejo; on GitHub only with CI_ON_GITHUB.
 name: Size
 run-name: >-
-  ${{ format('[Size, PR #{0}] - Counting changed lines and title', github.event.pull_request.number) }}
+  ${{ format('[Size, PR {0}] - Counting changed lines and title', github.event.pull_request.number) }}
 on:
   pull_request:
 permissions:

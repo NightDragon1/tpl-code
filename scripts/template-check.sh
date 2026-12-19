@@ -187,7 +187,14 @@ for f in "${workflows[@]}"; do
   cmp -s <(sed -n '/^run-name: /,/^on:$/p' "$f") \
     <(sed -n '/^run-name: /,/^on:$/p' "$root/.github/workflows/$(basename "$f")") ||
     die "run-name of $f differs from the template"
+  # No '#' in a run name: Forgejo would link only the part after it.
+  ! sed -n '/^run-name: /,/^on:$/p' "$f" | grep -q '#' || die "run-name of $f contains '#'"
 done
+for f in ci size template; do
+  [ ! -f "$(dirname "${workflows[0]}")/$f.yml" ] ||
+    grep -q "PR {0}\]" "$(dirname "${workflows[0]}")/$f.yml" || die "$f.yml run-name lacks 'PR <n>'"
+done
+grep -q "\[Nightly, Run {0}\]" "$(dirname "${workflows[0]}")/nightly.yml" || die "nightly.yml run-name lacks 'Run <n>'"
 
 # Required jobs never skip on documentation: Forgejo counts a skipped required
 # check as not passed. Job if without changes, first step the notice, every
