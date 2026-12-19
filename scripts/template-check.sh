@@ -6,7 +6,8 @@
 # repotools/new-project.sh (NightDragon/scripts, see repotools/README.md) --local, --local --no-image or --github on a copy of this
 # repository with test values (scripts/template-fill.sh, the same script
 # new-project.sh runs), then checks the layout of the mode, runs actionlint on
-# the resulting workflows, and make lint test acceptance and (with an image)
+# the resulting workflows (lint, test and acceptance of ci.yml run on
+# documentation too), and make lint test acceptance and (with an image)
 # scripts/dockerhub-describe-test.sh, without an image shellcheck on every *.sh
 # (as the lint job of ci.yml) in it. First it tests the permissions removal and
 # the image markers of the fill script on fixtures.
@@ -186,6 +187,23 @@ for f in "${workflows[@]}"; do
   cmp -s <(sed -n '/^run-name: /,/^on:$/p' "$f") \
     <(sed -n '/^run-name: /,/^on:$/p' "$root/.github/workflows/$(basename "$f")") ||
     die "run-name of $f differs from the template"
+done
+
+# Required jobs never skip on documentation: Forgejo counts a skipped required
+# check as not passed. Job if without changes, first step the notice, every
+# further step with the if on changes.
+ci=$(dirname "${workflows[0]}")/ci.yml
+for job in lint test acceptance; do
+  awk -v job="$job" '
+    /^  [a-z][a-z-]*:$/ { in_job = ($0 == "  " job ":"); next }
+    !in_job { next }
+    /^    if: / && /needs\.changes/ { print "job if uses changes"; bad = 1 }
+    /^      - / { if (n > 0) check(); n++; has_if = 0 }
+    /^        if: needs\.changes\.outputs\.code == .true.$/ || /^      - if: needs\.changes\.outputs\.code == .true.$/ { has_if = 1 }
+    /documentation only, nothing to check/ { if (n == 1) first_notice = 1 }
+    function check() { if (n > 1 && !has_if) { print "step " n " has no if on changes"; bad = 1 } }
+    END { if (n > 0) check(); if (!first_notice) { print "first step is not the notice"; bad = 1 }; exit bad }
+  ' "$ci" || die "$ci: job $job skips documentation by its job if or runs a step on it (see above)"
 done
 
 echo "== actionlint ${workflows[*]}"

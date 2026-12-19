@@ -7,7 +7,9 @@
 # and --github (scripts/template-check.sh, the same fill script
 # new-project.sh runs), checks its workflows with actionlint and runs make lint
 # test acceptance and, with an image, scripts/dockerhub-describe-test.sh in it;
-# without an image shellcheck on every *.sh, as the lint job of ci.yml.
+# without an image shellcheck on every *.sh, as the lint job of ci.yml. It also
+# checks that lint, test and acceptance of the generated ci.yml run and succeed
+# on documentation-only pull requests instead of being skipped (Forgejo).
 # Platform switch as ci.yml: always on Forgejo; on GitHub only with CI_ON_GITHUB.
 name: Template
 run-name: >-

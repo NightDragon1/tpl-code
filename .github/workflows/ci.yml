@@ -5,6 +5,11 @@
 # secrets. They are separate jobs, not a matrix: a matrix job skipped by its
 # if reports no check under its matrix names, and the pull request would wait
 # forever. Renaming a job means changing the ruleset in the same step.
+# A documentation-only pull request (job changes) does not skip lint, test and
+# acceptance by their job if: Forgejo counts a skipped required check as not
+# passed, and auto-merge would wait forever. The jobs start and succeed at
+# once; every step but the first carries the if on needs.changes.outputs.code,
+# so no checkout, setup or cache restore runs. A new step needs that if too.
 # The job size lives in size.yml: release.yml calls this workflow with
 # contents: read only, and GitHub rejects a called job asking for more.
 # Platform switch: always on Forgejo; on GitHub only via release.yml or CI_ON_GITHUB.
@@ -57,17 +62,22 @@ jobs:
 
   lint:
     needs: changes
-    if: needs.changes.outputs.code == 'true' && (inputs.runner != '' || github.server_url != 'https://github.com' || vars.CI_ON_GITHUB == 'true')
+    if: inputs.runner != '' || github.server_url != 'https://github.com' || vars.CI_ON_GITHUB == 'true'
     runs-on: ${{ inputs.runner || (github.event.pull_request.head.repo.fork && 'ubuntu-26.04') || vars.CI_RUNNER || 'ubuntu-26.04' }}
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Scope
+        if: needs.changes.outputs.code != 'true'
+        run: echo "documentation only, nothing to check"
+      - if: needs.changes.outputs.code == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Language setup with cache (setup-go, setup-node, setup-python ...)
+      # Language setup with cache (setup-go, setup-node, setup-python ...), each with if: needs.changes.outputs.code == 'true'
       # >>> no-image-only
       # shellcheck as release archive, pinned by checksum, like actionlint and gitleaks.
       - name: shellcheck of every *.sh
+        if: needs.changes.outputs.code == 'true'
         env:
           VERSION: 0.11.0
           SHA256: 8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198
@@ -80,34 +90,49 @@ jobs:
           tar -xJf "$txz" -C "$RUNNER_TEMP" --strip-components=1 "shellcheck-v$VERSION/shellcheck"
           git ls-files -z -- '*.sh' | xargs -0 -r "$RUNNER_TEMP/shellcheck" -x
       # <<< no-image-only
-      - run: make lint
+      - if: needs.changes.outputs.code == 'true'
+        run: make lint
 
   test:
     needs: changes
-    if: needs.changes.outputs.code == 'true' && (inputs.runner != '' || github.server_url != 'https://github.com' || vars.CI_ON_GITHUB == 'true')
+    if: inputs.runner != '' || github.server_url != 'https://github.com' || vars.CI_ON_GITHUB == 'true'
     runs-on: ${{ inputs.runner || (github.event.pull_request.head.repo.fork && 'ubuntu-26.04') || vars.CI_RUNNER || 'ubuntu-26.04' }}
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Scope
+        if: needs.changes.outputs.code != 'true'
+        run: echo "documentation only, nothing to check"
+      - if: needs.changes.outputs.code == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Language setup with cache (setup-go, setup-node, setup-python ...)
-      - run: scripts/dockerhub-describe-test.sh   # image-only
-      - run: make test
+      # Language setup with cache (setup-go, setup-node, setup-python ...), each with if: needs.changes.outputs.code == 'true'
+      # >>> image-only
+      - if: needs.changes.outputs.code == 'true'
+        run: scripts/dockerhub-describe-test.sh
+      # <<< image-only
+      - if: needs.changes.outputs.code == 'true'
+        run: make test
 
   acceptance:
     needs: changes
-    if: needs.changes.outputs.code == 'true' && (inputs.runner != '' || github.server_url != 'https://github.com' || vars.CI_ON_GITHUB == 'true')
+    if: inputs.runner != '' || github.server_url != 'https://github.com' || vars.CI_ON_GITHUB == 'true'
     runs-on: ${{ inputs.runner || (github.event.pull_request.head.repo.fork && 'ubuntu-26.04') || vars.CI_RUNNER || 'ubuntu-26.04' }}
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Scope
+        if: needs.changes.outputs.code != 'true'
+        run: echo "documentation only, nothing to check"
+      - if: needs.changes.outputs.code == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Language setup with cache (setup-go, setup-node, setup-python ...)
+      # Language setup with cache (setup-go, setup-node, setup-python ...), each with if: needs.changes.outputs.code == 'true'
       - name: Checksums of the acceptance tests
+        if: needs.changes.outputs.code == 'true'
         run: if [ -s acceptance/SHA256SUMS ]; then sha256sum -c acceptance/SHA256SUMS; fi
-      - run: make acceptance
+      - if: needs.changes.outputs.code == 'true'
+        run: make acceptance
 
   # Pull request: the diff. Push to main: the pushed commits. Otherwise
   # (tags, release): the history of the checked-out commit, not all refs.
