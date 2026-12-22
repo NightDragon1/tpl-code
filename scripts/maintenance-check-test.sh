@@ -36,6 +36,9 @@ case $url in
   *'/issues?'*page=1) cat "$FAKE/issues" ;;
   *'/pulls?'*page=1) cat "$FAKE/pulls" ;;
   */issues/7) echo '{"body":"old"}' ;;
+  # Forgejo lists a scheduled run with event=push: event=schedule finds nothing there.
+  */actions/*event=schedule*) if [[ "$url" == *api.github.com* ]]; then echo '{"workflow_runs":[{"status":"success","html_url":"gh"}]}'
+    else echo '{"workflow_runs":[]}'; fi ;;
   */actions/*) echo '{"workflow_runs":[{"status":"success","html_url":"u"}]}' ;;
   *) echo '[]' ;;
 esac
@@ -150,6 +153,11 @@ check major-section-has-major section 1 '`bigdep`'
 check major-section-has-tool section 1 '`x/y`'
 not() { ! "$@"; }
 check major-not-in-due-section not section 0 '`bigdep`'
+
+world; run
+check forgejo-finds-the-nightly-run has 'last nightly run: success u'
+world; GITHUB_SERVER_URL=https://github.com run
+check github-nightly-by-schedule has 'last nightly run: success gh'
 
 world
 out=$("$script" 2>&1)

@@ -166,10 +166,12 @@ while :; do
 done
 
 # Last run of CI (push) and nightly: reported only.
+# Forgejo lists a scheduled run with event=push, so its nightly is not filtered.
 for wf in ci nightly; do
   event=push; [ $wf = ci ] || event=schedule
   if [ $forge = github ]; then q="actions/workflows/$wf.yml/runs?event=$event&per_page=1"
-  else q="actions/runs?workflow_id=$wf.yml&event=$event&limit=1"; fi
+  elif [ $wf = ci ]; then q="actions/runs?workflow_id=$wf.yml&event=$event&limit=1"
+  else q="actions/runs?workflow_id=$wf.yml&limit=1"; fi
   if run=$(get "$q"); then
     echo "last $wf run: $(jq -r '.workflow_runs[0] | if . == null then "none" else "\(.conclusion // .status) \(.html_url)" end' <<<"$run")"
   else
