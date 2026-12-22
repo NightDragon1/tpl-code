@@ -2,8 +2,11 @@
 <One sentence: what it is.> License: __SPDX__.
 
 ## Befehle
-make build | lint | test | acceptance | e2e | audit | image
-Vor jedem Commit: make lint test. Generierten Code mit stagen.
+make build | lint | test | check | acceptance | e2e | audit | image
+make check: Build, Lint, Tests, Pruefsummen der Abnahmetests; ohne die Abnahmetests selbst.
+Vor jedem Commit prueft ein Hook: gitleaks und make check; bei Rot kein Commit. make hooks
+richtet ihn ein (laeuft bei jedem Sitzungsstart). Nie umgehen. Roter Test zuerst: eigener
+Commit nur mit Testdateien und Trailer "Expected-Red: <ID>". Generierten Code mit stagen.
 
 ## Aufbau
 <5-10 Zeilen: Verzeichnisse und ihre Verantwortung, Kernmodule>

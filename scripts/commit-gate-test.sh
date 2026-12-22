@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: __JAHR__ __OWNER__
+# SPDX-License-Identifier: __SPDX__
+#
+# Tests scripts/commit-gate.sh in a throwaway repository, with a stub for
+# gitleaks: it fails when a staged line holds hunter2. Run it after every
+# change of commit-gate.sh.
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+while IFS= read -r v; do unset "$v"; done < <(env | awk -F= '/^GIT_/ { print $1 }')
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+export HOME=$tmp GIT_CONFIG_NOSYSTEM=1 GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.invalid \
+  GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.invalid
+cat >"$tmp/gitleaks" <<'SH'
+#!/bin/sh
+! git diff --cached | grep -q hunter2
+SH
+chmod 755 "$tmp/gitleaks"
+export GITLEAKS=$tmp/gitleaks
+r="$tmp/a repo"
+git init -q -b main "$r"
+cd "$r"
+mkdir scripts acceptance
+touch acceptance/.gitkeep
+cp "$root/scripts/commit-gate.sh" scripts/
+# shellcheck disable=SC2016 # make expands it
+# check is red while the file red is there; it also stops on a GIT_DIR of the hook.
+printf '%s\n' 'lint: ; @test ! -e nolint' \
+  'check: lint ; @test -z "$$GIT_DIR$$GIT_INDEX_FILE" && test ! -e red' \
+  'hooks: ; @bash scripts/commit-gate.sh install' >Makefile
+make -s hooks
+make -s hooks # twice changes nothing
+
+fails=0
+try() { # ok|stop, name, git commit arguments
+  local want=$1 name=$2 got=ok
+  shift 2
+  git commit -q "$@" >"$tmp/log" 2>&1 || got=stop
+  if [ "$got" = "$want" ]; then echo "ok   $name"; else echo "FAIL $name: $got, wanted $want"; cat "$tmp/log"; fails=1; fi
+  git reset -q --hard && git clean -qfd
+}
+git add -A
+try ok "first commit, green" -m "chore: start"
+echo hunter2 >f; git add f
+try stop "secret in the staged changes" -m "feat: f"
+touch red; echo 1 >f; git add f
+try stop "red check" -m "feat: f"
+touch red; echo 1 >acceptance/a; git add acceptance
+try stop "red test without the trailer" -m "test: a"
+touch red; echo 1 >acceptance/a; git add acceptance
+try ok "red test with the trailer" -m "test: a" -m "Expected-Red: FB-1"
+touch red nolint; echo 2 >acceptance/a; git add acceptance
+try stop "red test with the trailer, lint red" -m "test: a" -m "Expected-Red: FB-1"
+touch red; echo 2 >acceptance/a; echo 1 >f; git add acceptance f
+try stop "trailer with another file" -m "test: a" -m "Expected-Red: FB-1"
+touch red; git mv Makefile acceptance/Makefile; cp acceptance/Makefile .
+try stop "trailer, a file moved into the tests" -m "test: a" -m "Expected-Red: FB-1"
+echo 2 >acceptance/a; git add acceptance
+try stop "trailer without an ID" -m "test: a" -m "Expected-Red: soon"
+echo 2 >acceptance/a; git add acceptance
+try stop "Expected-Red outside the trailer" -m "test: a" -m "Expected-Red: FB-1" -m "More text."
+export GITLEAKS=$tmp/none
+echo 1 >f; git add f
+try stop "gitleaks missing" -m "feat: f"
+export GITLEAKS=$tmp/gitleaks
+
+# A worktree runs its own copy through the shared hook.
+git worktree add -q "$tmp/wt" -b wt
+cd "$tmp/wt"
+touch red; echo 1 >f; git add f
+try stop "worktree: red check" -m "feat: f"
+echo 1 >f; git add f
+try ok "worktree: green check" -m "feat: f"
+cd "$r"
+
+# A hook of somebody else stays.
+echo '#!/bin/sh' >.git/hooks/pre-commit
+if make -s hooks 2>/dev/null; then echo "FAIL foreign hook overwritten"; fails=1; else echo "ok   foreign hook stays"; fi
+exit "$fails"

@@ -12,5 +12,10 @@
     "ask": [
       "Bash(gh api -X *)", "Bash(git -c *)", "Bash(bash -c *)", "Bash(sh -c *)"
     ]
+  },
+  "hooks": {
+    "SessionStart": [
+      { "hooks": [{ "type": "command", "command": "make -s -C \"$CLAUDE_PROJECT_DIR\" hooks" }] }
+    ]
   }
 }
