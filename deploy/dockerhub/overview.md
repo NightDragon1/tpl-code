@@ -16,7 +16,9 @@ __PROJEKT__ <part> – <what it does: the short description, at most 100 charact
 
 ![<Detailed alt text of the architecture>](https://raw.githubusercontent.com/__OWNER__/__PROJEKT__/main/assets/architecture.svg)
 
-Tags: `1` (newest 1.x) and the exact version such as `{version}`. There is no `latest`.
+Tags: the exact version such as `{version}` is fixed and never moves; `{series}` and `1.x` move
+to the newest final release of their series (not for 0.x and release candidates). `{series}`
+gets no more fixes after the next release. There is no `latest`.
 
 <!-- quick start of README.md -->
 

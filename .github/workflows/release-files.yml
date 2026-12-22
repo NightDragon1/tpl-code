@@ -9,6 +9,7 @@
 # transparency log (bundle SHA256SUMS.sigstore.json), verified with cosign.pub in
 # the same run; then the Forgejo release with archive, SHA256SUMS and signature.
 # No image, no registry, no Docker Hub; no switch per project.
+# Version rules: scripts/release-version.sh.
 # Forgejo has no environment approval: the protected tags v* (owner and
 # claude-code) are the gate. COSIGN_PRIVATE_KEY and COSIGN_PASSWORD are user secrets
 # of the owner and hold for all repos; cosign.pub is the public key.
@@ -31,24 +32,23 @@ jobs:
     timeout-minutes: 5
     outputs:
       version: ${{ steps.v.outputs.version }}
+      rc: ${{ steps.v.outputs.rc }}
       prerelease: ${{ steps.v.outputs.prerelease }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0                 # all tags, for release-version.sh
       - id: v
         env:
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          ver="${TAG#v}"
-          [[ "$ver" =~ ^[0-9]+\.[0-9]+(-rc[0-9]+)?$ ]] || { echo "::error::tag scheme violated: $TAG"; exit 1; }
+          out=$(scripts/release-version.sh "$TAG")
+          get() { sed -n "s/^$1=//p" <<<"$out"; }
+          ver=$(get version) rc=$(get rc) pre=$(get prerelease)
           grep -q 'BEGIN PUBLIC KEY' cosign.pub || { echo "::error::cosign.pub is no public key"; exit 1; }
-          pre=false; [[ "$ver" == *-rc* || "$ver" == 0.* ]] && pre=true
-          if [ "$pre" = false ]; then
-            grep -qx "## $ver" CHANGELOG.md || { echo "::error::no section '## $ver' in CHANGELOG.md"; exit 1; }
-          fi
-          { echo "version=$ver"; echo "prerelease=$pre"; } | tee -a "$GITHUB_OUTPUT"
+          { echo "version=$ver"; echo "rc=$rc"; echo "prerelease=$pre"; } | tee -a "$GITHUB_OUTPUT"
 
   # ref_type, not event_name: Forgejo adds this condition to every job of the
   # called workflow, where github.event_name is workflow_call.
@@ -66,6 +66,7 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: write                    # Forgejo release
+      issues: write                      # maintenance issue
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -82,13 +83,14 @@ jobs:
       # cosign as release binary, pinned by checksum, as in release-local.yml.
       - name: cosign
         env:
-          VERSION: 3.1.6
+          # renovate: datasource=github-release-attachments depName=sigstore/cosign
+          VERSION: v3.1.6
           SHA256: 318a99ade4156a0c4113aa983b46c0a0830fa7896a096c63121ee47b610a94c6
         run: |
           set -euo pipefail
           bin=$RUNNER_TEMP/bin; mkdir -p "$bin"
           curl -fsSL --retry 3 -o "$bin/cosign" \
-            "https://github.com/sigstore/cosign/releases/download/v$VERSION/cosign-linux-amd64"
+            "https://github.com/sigstore/cosign/releases/download/$VERSION/cosign-linux-amd64"
           echo "$SHA256  $bin/cosign" | sha256sum --strict -c -
           chmod +x "$bin/cosign"
           echo "$bin" >> "$GITHUB_PATH"
@@ -138,3 +140,11 @@ jobs:
             echo "attached: $n"
           done
           echo "release $TAG: $id ($SERVER/$GITHUB_REPOSITORY/releases/tag/$TAG)"
+      - name: Close the maintenance issue
+        if: needs.version.outputs.rc != 'true'
+        env:
+          TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          scripts/maintenance-check.sh close "$VERSION" ||
+            echo "::warning::maintenance issue not closed"

@@ -67,7 +67,7 @@ More text.
 
 <!-- security note of README.md -->
 
-Tags: `1` and `{version}`.
+Tags: `1.x`, `{series}` and `{version}`.
 
 <!-- quick start of README.md -->
 
@@ -114,7 +114,7 @@ expect image-raw 0 '![Diagram](https://raw.githubusercontent.com/example/demo/ma
 expect linked-image 0 '[![Badge](https://raw.githubusercontent.com/example/demo/main/assets/badge.svg)](https://github.com/example/demo/blob/main/docs/badge.md)'
 expect absolute-link-kept 0 '[site](https://example.org)'
 expect variables 0 '| `DEMO_PORT` | `8080` | Port |'
-expect version 0 'Tags: `1` and `1.4`.'
+expect version 0 'Tags: `1.x`, `1.4.x` and `1.4`.'
 refute security-note-one-paragraph 'not part of the security note'
 refute section-ends-at-next-heading 'Not copied.'
 refute markers-replaced 'of README.md -->'
@@ -172,6 +172,17 @@ fi
 setup "$(readme)" "$(overview)"
 rc=0; "$tmp/repo/scripts/dockerhub-describe.sh" --dry-run latest >/dev/null 2>&1 || rc=$?
 if [ "$rc" = 2 ]; then echo "ok   invalid-version"; else echo "FAIL invalid-version: exit $rc"; fails=$((fails + 1)); fi
+
+# Versions: X.Y, X.Y-rcN and X.Y.Z (Z >= 1); {series} is X.Y.x from 1.0 on.
+for case in '1.4 0 1.4.x' '1.4.1 0 1.4.x' '1.4-rc1 0 1.4-rc1' '0.9 0 0.9' '1.4.0 2 -' '1.4.1-rc1 2 -' '1.4.1.1 2 -'; do
+  read -r v want series <<<"$case"
+  rc=0; out=$("$tmp/repo/scripts/dockerhub-describe.sh" --dry-run "$v" 2>&1) || rc=$?
+  if [ "$rc" = "$want" ] && { [ "$series" = - ] || grep -qF "Tags: \`1.x\`, \`$series\` and \`$v\`." <<<"$out"; }; then
+    echo "ok   version-$v"
+  else
+    echo "FAIL version-$v: exit $rc, want $want"; fails=$((fails + 1))
+  fi
+done
 
 # own NAME: dry run of the files in $tmp/repo or of this repository (no args);
 # exit 0, or exit 1 only for unfilled template placeholders, passes.

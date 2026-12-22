@@ -1,9 +1,27 @@
 # Changelog
 
-Release sections are headed `## X.Y`.
+Release sections are headed `## X.Y`, maintenance releases `## X.Y.Z` (Z >= 1).
 
 ## Unreleased
 
+- Maintenance check (scripts/maintenance-check.sh): the nightly run keeps one
+  issue "Maintenance: updates due" for the last final release; a final release
+  closes it. 0.x releases are final here too; major updates alone are not due.
+- Renovate: the release tools pinned in the workflows (gitleaks, shellcheck,
+  cosign, actionlint, Grype) get updates for version and checksum. VERSION is now
+  the release tag (with v).
+- make: a target is configured, "not configured" (warning; red on maintenance
+  runs) or "not applicable: <reason>". New targets smoke, upgrade and scan
+  (Grype); the CI job full runs them and e2e.
+- make audit: the command is set in the variable AUDIT; on maintenance runs
+  findings do not fail it and the CI shows no list.
+- Release: maintenance releases X.Y.Z from a branch `maint/X.Y.Z` (CI runs on
+  pushes to it). The run stops before the build without the predecessor or with a
+  higher final release.
+- Release: the image tag X is gone; new moving tags X.Y.x and X.x, the version
+  tag itself is never moved.
+- Release (GitHub): the image description is set as the last step of publish, with
+  one approval; a failure there is a warning.
 - Gate before every commit: `make hooks` installs a pre-commit hook (gitleaks on
   the staged changes) and a commit-msg hook (`make check`: build, lint, test,
   checksums of the acceptance tests). A commit with the trailer

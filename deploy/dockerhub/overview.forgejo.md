@@ -8,7 +8,9 @@ __PROJEKT__ <part> – <what it does: the short description, at most 100 charact
 > **Status: pre-release.** Versions 0.x are not ready for production use.
 
 Image: `docker.io/__DOCKERHUB_NS__/__PROJEKT__`.
-Tags: `1` (newest 1.x) and the exact version such as `{version}`. There is no `latest`.
+Tags: the exact version such as `{version}` is fixed and never moves; `{series}` and `1.x` move
+to the newest final release of their series (not for 0.x and release candidates). `{series}`
+gets no more fixes after the next release. There is no `latest`.
 
 ## Quick start
 
@@ -18,7 +20,7 @@ docker run -d --name __PROJEKT__ --restart unless-stopped \
   --memory <limit> --pids-limit <limit> \
   -p 127.0.0.1:<port>:<port> \
   -v __PROJEKT__-data:/data \
-  docker.io/__DOCKERHUB_NS__/__PROJEKT__:{version}
+  docker.io/__DOCKERHUB_NS__/__PROJEKT__:{series}
 ```
 
 ## Signature

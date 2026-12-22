@@ -2,24 +2,43 @@
 # SPDX-License-Identifier: __SPDX__
 #
 # Fixed targets: the interface between CI, agent and project. Phase 2b fills
-# in the commands per technology; examples in the comments. A target without
-# a subject prints one line and exits 0.
+# in the commands per technology; examples in the comments. Three states:
+#   configured      a command
+#   not configured  $(TODO): a warning, exit 0; red on a maintenance run
+#                   (MAINTENANCE=1: the CI on maint/** and on a tag X.Y.Z)
+#   not applicable  $(call NA,reason without commas): always passes
 # check is the gate before every commit (scripts/commit-gate.sh, make hooks).
 # It leaves out the acceptance tests, which stay red until their part is built,
 # and checks only that they are unchanged. Keep it under 2 minutes.
-.PHONY: build lint test test-all acceptance sums check hooks e2e audit image image-all sbom stubs
+.PHONY: build lint test test-all acceptance sums check hooks e2e audit audit-deps image image-all sbom stubs smoke upgrade scan
 
-build:     ; @echo "build: not configured yet"   # go build ./... | npm run build
-lint:      ; @echo "lint: not configured yet"   # golangci-lint run | ruff check .
-test:      ; @bash scripts/commit-gate-test.sh && echo "test: only the commit gate configured yet"   # && go test -race $(PKGS)
-test-all:  ; @echo "test-all: not configured yet"   # go test -race ./...
-e2e:       ; @echo "e2e: not configured yet"   # npx playwright test
-audit:     ; @echo "audit: not configured yet"   # govulncheck ./... && npm audit --omit=dev
-image:     ; @echo "image: not configured yet"   # docker build -t __PROJEKT__:test .
+export MAINTENANCE
+TODO = @msg="$@: not configured"; if [ "$(MAINTENANCE)" = 1 ]; then echo "::error::$$msg"; exit 1; fi; echo "::warning::$$msg"
+NA = @echo "$@: not applicable: $(if $(1),$(1),$(error $@: not applicable needs a reason))"
+
+# audit: the dependency scan in AUDIT (e.g. govulncheck ./... && npm audit --omit=dev)
+# or the reason in AUDIT_NA. A maintenance run never fails on its findings.
+AUDIT =
+AUDIT_NA =
+export AUDIT AUDIT_NA
+
+build:     ; $(TODO)   # go build ./... | npm run build
+lint:      ; $(TODO)   # golangci-lint run | ruff check .
+test:
+	@bash scripts/commit-gate-test.sh
+	$(TODO)   # go test -race $(PKGS)
+test-all:  ; $(TODO)   # go test -race ./...
+e2e:       ; $(TODO)   # npx playwright test
+audit:     ; @scripts/audit.sh
+image:     ; $(TODO)   # docker build -t __PROJEKT__:test .
+smoke:     ; $(TODO)   # start __PROJEKT__:test and wait until it is healthy
+upgrade:   ; $(TODO)   # start the last final release with data, move to __PROJEKT__:test, check the data
+scan:      ; @scripts/scan.sh __PROJEKT__:test   # image-only
 image-all: ; @echo "image-all: not configured yet"   # docker buildx build --platform linux/amd64,linux/arm64 -t __PROJEKT__:test .
 sbom:      ; @echo "sbom: not configured yet"   # syft __PROJEKT__:test -o spdx-json
 stubs:     ; @echo "stubs: not configured yet"   # test that lists open 501 stubs and fails if any remain
-acceptance: sums ; @echo "acceptance: not configured yet"   # <acceptance tests>
+acceptance: sums
+	$(TODO)   # <acceptance tests>
 sums:      ; @if [ -s acceptance/SHA256SUMS ]; then sha256sum --quiet -c acceptance/SHA256SUMS; fi
 check:     build lint test sums
 hooks:     ; @bash scripts/commit-gate.sh install

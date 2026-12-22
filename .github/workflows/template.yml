@@ -6,7 +6,9 @@
 # (NightDragon/scripts, see repotools/README.md) --local, --local --no-image
 # and --github (scripts/template-check.sh, the same fill script
 # new-project.sh runs), checks its workflows with actionlint and runs make lint
-# test acceptance and, with an image, scripts/dockerhub-describe-test.sh in it;
+# test acceptance, the tests of release-version.sh and maintenance-check.sh and,
+# with an image,
+# scripts/dockerhub-describe-test.sh in it;
 # without an image shellcheck on every *.sh, as the lint job of ci.yml. It also
 # checks that lint, test and acceptance of the generated ci.yml run and succeed
 # on documentation-only pull requests instead of being skipped (Forgejo).
@@ -42,14 +44,15 @@ jobs:
       # actionlint as release archive, pinned by checksum, like cosign and gitleaks.
       - name: actionlint
         env:
-          VERSION: 1.7.12
+          # renovate: datasource=github-release-attachments depName=rhysd/actionlint
+          VERSION: v1.7.12
           SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
         run: |
           set -euo pipefail
           bin=$RUNNER_TEMP/bin; mkdir -p "$bin"
           tgz=$RUNNER_TEMP/actionlint.tar.gz
           curl -fsSL --retry 3 -o "$tgz" \
-            "https://github.com/rhysd/actionlint/releases/download/v$VERSION/actionlint_${VERSION}_linux_amd64.tar.gz"
+            "https://github.com/rhysd/actionlint/releases/download/$VERSION/actionlint_${VERSION#v}_linux_amd64.tar.gz"
           echo "$SHA256  $tgz" | sha256sum --strict -c -
           tar -xzf "$tgz" -C "$bin" actionlint
           echo "$bin" >> "$GITHUB_PATH"
@@ -57,16 +60,17 @@ jobs:
       # shellcheck as release archive, pinned by checksum, as in the lint job of ci.yml.
       - name: shellcheck
         env:
-          VERSION: 0.11.0
+          # renovate: datasource=github-release-attachments depName=koalaman/shellcheck
+          VERSION: v0.11.0
           SHA256: 8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198
         run: |
           set -euo pipefail
           bin=$RUNNER_TEMP/bin; mkdir -p "$bin"
           txz=$RUNNER_TEMP/shellcheck.tar.xz
           curl -fsSL --retry 3 -o "$txz" \
-            "https://github.com/koalaman/shellcheck/releases/download/v$VERSION/shellcheck-v$VERSION.linux.x86_64.tar.xz"
+            "https://github.com/koalaman/shellcheck/releases/download/$VERSION/shellcheck-$VERSION.linux.x86_64.tar.xz"
           echo "$SHA256  $txz" | sha256sum --strict -c -
-          tar -xJf "$txz" -C "$bin" --strip-components=1 "shellcheck-v$VERSION/shellcheck"
+          tar -xJf "$txz" -C "$bin" --strip-components=1 "shellcheck-$VERSION/shellcheck"
           "$bin/shellcheck" --version
       - env:
           MODE: ${{ matrix.mode }}

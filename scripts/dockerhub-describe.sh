@@ -10,7 +10,8 @@
 # a warning, exit 0. The overview is deploy/dockerhub/overview.md: each marker
 # line is replaced by its part of README.md (security note: the paragraph
 # starting with "Run it only"; the sections "## Quick start" and
-# "## Important variables"), {version} is replaced. The forge is SERVER_URL
+# "## Important variables"), {version} is replaced, and {series} by the moving
+# tag X.Y.x of a final version from 1.0 on (0.x and RC: the version). The forge is SERVER_URL
 # (default https://github.com). GitHub: relative links in these parts become
 # absolute (images on raw.githubusercontent.com, other links on blob/main).
 # Any other server is a local Forgejo that Docker Hub readers cannot reach:
@@ -32,7 +33,7 @@ dry=false
 if [ "${1:-}" = --dry-run ]; then dry=true; shift; fi
 [ $# -eq 1 ] || { echo "usage: dockerhub-describe.sh [--dry-run] VERSION" >&2; exit 2; }
 version=$1
-[[ "$version" =~ ^[0-9]+\.[0-9]+(-rc[0-9]+)?$ ]] || { echo "::error::invalid version: $version"; exit 2; }
+[[ "$version" =~ ^[0-9]+\.[0-9]+(\.[1-9][0-9]*|-rc[0-9]+)?$ ]] || { echo "::error::invalid version: $version"; exit 2; }
 : "${GITHUB_REPOSITORY:?GITHUB_REPOSITORY is not set}"
 $dry || : "${HUB:?HUB is not set}"
 
@@ -42,6 +43,8 @@ forgejo=true
 if [ "$server" = https://github.com ]; then forgejo=false; fi
 raw="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main"
 blob="https://github.com/${GITHUB_REPOSITORY}/blob/main"
+series=$version
+if [[ "$version" =~ ^([1-9][0-9]*\.[0-9]+)(\.[0-9]+)?$ ]]; then series=${BASH_REMATCH[1]}.x; fi
 
 section()  { awk -v h="## $1" '/^## / { on = ($0 == h) } on' README.md; }
 security() { awk '/^Run it only/ { on = 1 } on && /^$/ { exit } on' README.md; }
@@ -65,7 +68,7 @@ full=$(while IFS= read -r line || [ -n "$line" ]; do
     "<!-- security note of README.md -->")       part security || exit 1 ;;
     "<!-- quick start of README.md -->")         part "Quick start" || exit 1 ;;
     "<!-- important variables of README.md -->") part "Important variables" || exit 1 ;;
-    *) printf '%s\n' "${line//\{version\}/$version}" ;;
+    *) line=${line//\{series\}/$series}; printf '%s\n' "${line//\{version\}/$version}" ;;
   esac
 done < deploy/dockerhub/overview.md) || exit 1
 

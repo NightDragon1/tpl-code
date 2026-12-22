@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: __JAHR__ __OWNER__
+# SPDX-License-Identifier: __SPDX__
+#
+# Tests release-version.sh in a throwaway repository: the version rule, the
+# image tags and the protection against going back.
+set -euo pipefail
+# No git setting of the caller reaches the test repository.
+while IFS= read -r v; do unset "$v"; done < <(env | awk -F= '/^GIT_/ { print $1 }')
+script=$(cd "$(dirname "$0")" && pwd)/release-version.sh
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+cd "$tmp"
+git init -q .
+git -c user.name=test -c user.email=test@example.org -c commit.gpgsign=false \
+  commit -q --allow-empty -m test
+printf '## %s\n' 0.3 0.3.1 1.4 1.4.1 1.4.2 1.4.3 1.5 1.5.1 >CHANGELOG.md
+fails=0
+
+# releases TAG...: exactly these tags exist.
+releases() {
+  git tag -l | xargs -r git tag -d >/dev/null
+  local t
+  for t in "$@"; do git -c tag.gpgsign=false -c tag.forceSignAnnotated=false tag "$t"; done
+}
+
+# expect TAG RC TEXT: exit code of the script and a text in its output.
+expect() {
+  local out rc=0
+  out=$("$script" "$1" 2>&1) || rc=$?
+  if [ "$rc" = "$2" ] && grep -qF -- "$3" <<<"$out"; then
+    echo "ok   $1: ${3}"
+  else
+    echo "FAIL $1: exit $rc, want $2 and '$3'"; printf '  %s\n' "$out"; fails=$((fails + 1))
+  fi
+}
+
+# tags TAG LIST: exactly these image tags.
+tags() {
+  local got
+  got=$("$script" "$1" | sed -n 's/^image_tags=//p') || got=error
+  if [ "$got" = "$2" ]; then echo "ok   $1: tags $got"; else echo "FAIL $1: tags '$got', want '$2'"; fails=$((fails + 1)); fi
+}
+
+echo "== version rule"
+releases v1.4
+expect v1.4 0 'version=1.4'
+expect v1.4-rc1 0 'rc=true'
+expect v1.4.1 0 'version=1.4.1'
+for bad in v1.4.0 v1.4.1-rc1 v1.4.1.1 v1.4.01 v1 latest; do expect "$bad" 1 'tag scheme violated'; done
+expect v1.6 1 "no section '## 1.6'"
+expect v1.6-rc1 0 'prerelease=true'
+
+echo "== image tags"
+releases v1.4
+tags v0.9 '0.9'
+tags v1.4-rc1 '1.4-rc1'
+tags v1.4 '1.4 1.4.x 1.x'
+tags v1.4.1 '1.4.1 1.4.x 1.x'
+tags v1.5 '1.5 1.5.x 1.x'
+
+echo "== no going back"
+releases
+expect v1.4.1 1 'predecessor v1.4 is missing'
+releases v1.4
+expect v1.4.2 1 'predecessor v1.4.1 is missing'
+releases v1.4 v1.4.1 v1.4.2 v1.5-rc1
+expect v1.4.2 0 'version=1.4.2'   # the own tag and an RC are no higher release
+releases v1.4 v1.4.1 v1.5
+expect v1.4.2 1 'higher release v1.5'
+releases v1.4 v1.4.1 v1.4.2 v1.4.3
+expect v1.4.2 1 'higher release v1.4.3'
+releases v1.5 v2.0
+expect v1.5.1 1 'higher release v2.0'
+releases v0.3 v0.4
+expect v0.3.1 1 'higher release v0.4'
+releases v0.3 v0.4-rc1
+expect v0.3.1 0 'prerelease=true'
+tags v0.3.1 '0.3.1'
+releases v1.4 v1.5
+tags v1.5.1 '1.5.1 1.5.x 1.x'
+
+[ "$fails" = 0 ] || { echo "$fails failed"; exit 1; }

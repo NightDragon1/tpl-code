@@ -2,11 +2,11 @@
 # SPDX-License-Identifier: __SPDX__
 #
 # Portainer stack for the BastelPi. Stack variables: TAG (required, the version,
-# e.g. 1.0), PORT (host port, default 8080), BIND (host address, default
+# e.g. 1.0.x), PORT (host port, default 8080), BIND (host address, default
 # 127.0.0.1). The container port and the limits follow the README.
 services:
   __PROJEKT__:
-    image: __IMAGE__:${TAG:?set TAG to the version, e.g. 1.0}
+    image: __IMAGE__:${TAG:?set TAG to the version, e.g. 1.0.x}
     restart: unless-stopped
     read_only: true
     cap_drop: [ALL]

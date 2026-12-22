@@ -6,6 +6,8 @@
 # signatures, SBOM attestations, verification and the GitHub release.
 # The images are pushed by digest only, signed, attested and verified; only
 # then do they get their tags, so a failed signature leaves no public tag.
+# Version rules and image tags: scripts/release-version.sh. Last in publish, for
+# a final version, the Docker Hub description.
 # Image names come from the repository; the OCI label source is set here.
 # Manual start: dry run, builds both platforms without login, push or signature.
 # Platform switch: GitHub only (github.server_url), deliberately without a variable.
@@ -44,23 +46,20 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0                 # all tags, for release-version.sh
       - id: v
         env:
           TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           set -euo pipefail
-          ver="${TAG#v}"
-          [[ "$ver" =~ ^[0-9]+\.[0-9]+(-rc[0-9]+)?$ ]] || { echo "::error::tag scheme violated: $TAG"; exit 1; }
+          out=$(scripts/release-version.sh "$TAG")
+          get() { sed -n "s/^$1=//p" <<<"$out"; }
+          ver=$(get version) rc=$(get rc) pre=$(get prerelease)
           name="${GITHUB_REPOSITORY#*/}"
           ghcr="ghcr.io/${GITHUB_REPOSITORY,,}"
           hub="docker.io/${HUB_NS,,}/${name,,}"
-          rc=false; [[ "$ver" == *-rc* ]] && rc=true
-          pre=$rc;  [[ "$ver" == 0.* ]] && pre=true
-          tags="$ghcr:$ver,$hub:$ver"
-          if [ "$pre" = false ]; then
-            grep -qx "## $ver" CHANGELOG.md || { echo "::error::no section '## $ver' in CHANGELOG.md"; exit 1; }
-            m="${ver%%.*}"; tags="$tags,$ghcr:$m,$hub:$m"
-          fi
+          tags=
+          for t in $(get image_tags); do tags="${tags:+$tags,}$ghcr:$t,$hub:$t"; done
           { echo "version=$ver"; echo "ghcr=$ghcr"; echo "hub=$hub"; echo "tags=$tags"
             echo "rc=$rc"; echo "prerelease=$pre"; } | tee -a "$GITHUB_OUTPUT"
 
@@ -200,25 +199,20 @@ jobs:
         with:
           name: sbom
           path: ${{ github.event.repository.name }}-*.spdx.json
-
-  describe:
-    if: github.event_name == 'push' && needs.version.outputs.rc != 'true' && github.server_url == 'https://github.com'
-    needs: [version, publish]            # the first push creates the Docker Hub repository
-    runs-on: ubuntu-26.04
-    timeout-minutes: 10
-    environment: release
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+      # Last, after the tags (the first push creates the Docker Hub repository).
+      # Final versions only; a failure is a warning, so verify and release still run.
       # Own token with Read, Write, Delete (DOCKERHUB_TOKEN, Read & Write, only
       # pushes); without it the script checks the texts and skips with a warning.
-      - env:
+      - name: Docker Hub description
+        if: needs.version.outputs.rc != 'true'
+        env:
           VERSION: ${{ needs.version.outputs.version }}
           HUB: ${{ needs.version.outputs.hub }}
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
           DOCKERHUB_DESCRIBE_TOKEN: ${{ secrets.DOCKERHUB_DESCRIBE_TOKEN }}
-        run: scripts/dockerhub-describe.sh "$VERSION"
+        run: |
+          scripts/dockerhub-describe.sh "$VERSION" ||
+            echo "::warning::Docker Hub description not set; run the workflow Docker Hub description"
 
   verify:
     if: github.server_url == 'https://github.com'
@@ -262,6 +256,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+      issues: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -288,3 +283,11 @@ jobs:
           printf '\n### Images\n\n- `%s:%s`\n- `%s:%s`\n' "$GHCR" "$VERSION" "$HUB" "$VERSION" >> notes.md
           flag=--latest; [ "$PRERELEASE" = true ] && flag=--prerelease
           gh release create "$TAG" sbom/*.spdx.json --verify-tag --title "$VERSION" --notes-file notes.md "$flag"
+      - name: Close the maintenance issue
+        if: needs.version.outputs.rc != 'true'
+        env:
+          TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          scripts/maintenance-check.sh close "$VERSION" ||
+            echo "::warning::maintenance issue not closed"

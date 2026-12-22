@@ -56,6 +56,12 @@ Requirements: bash, <other tools with versions>.
 | `make test` | Tests of the changed parts |
 | `make test-all` | All tests |
 | `make acceptance` | Checks the checksums, then runs the acceptance tests |
+| `make e2e` | End-to-end tests |
+| `make audit` | Vulnerability scan of the dependencies |
+| `make smoke`, `make upgrade` | Checks of the built and of the upgraded state, or not applicable |
+
+A target that is not configured warns; on a maintenance run (branch `maint/X.Y.Z`, tag
+`X.Y.Z`, or `MAINTENANCE=1`) it fails, and `audit` reports without failing.
 
 ## Release from Forgejo
 
@@ -71,6 +77,15 @@ approval: the protected tags `v*` (owner and `claude-code`) are the gate.
 |---|---|---|
 | `LOCAL_RELEASE` | variable | `true` turns the workflow on |
 | `COSIGN_PRIVATE_KEY`, `COSIGN_PASSWORD` | user secrets | cosign key pair of the owner |
+
+## Maintenance releases
+
+A maintenance release `X.Y.Z` brings only updates and security fixes to the latest final
+release: branch `maint/X.Y.Z` from its tag, section `## X.Y.Z` in the CHANGELOG, tag
+`vX.Y.Z` without a release candidate, then a pull request back to `main`. The nightly run
+keeps the issue "Maintenance: updates due" while something is due, and a final release
+closes it. Major updates alone are not due. `scripts/maintenance-check.sh` shows the same locally, plus vulnerabilities
+without a fix.
 
 ## License
 

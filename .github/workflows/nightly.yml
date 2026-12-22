@@ -1,7 +1,8 @@
 # SPDX-FileCopyrightText: __JAHR__ __OWNER__
 # SPDX-License-Identifier: __SPDX__
 #
-# Platform switch: long on Forgejo or with CI_ON_GITHUB; watchdog only on GitHub with it.
+# Platform switch: long and maintenance on Forgejo or with CI_ON_GITHUB; watchdog only
+# on GitHub with it.
 name: Nightly
 run-name: >-
   ${{ github.event_name == 'schedule' && format('[Nightly, Run {0}] - Long tests, audit, SBOM', github.run_number)
@@ -46,6 +47,44 @@ jobs:
           password: ${{ secrets.DOCKERHUB_PULL_TOKEN }}
       # <<< image-only
       - run: make ${{ matrix.target }}
+
+  # What is due for the last final release; keeps one issue with the job token
+  # (scripts/maintenance-check.sh). On GitHub the job writes issues and only
+  # reads pull requests and workflow runs, also of a private repository.
+  maintenance:
+    if: github.server_url != 'https://github.com' || vars.CI_ON_GITHUB == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+      actions: read
+    concurrency:
+      group: maintenance-check
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0                 # the tag of the release
+      # Grype as release archive, pinned by checksum, like gitleaks.
+      - name: Grype
+        env:
+          # renovate: datasource=github-release-attachments depName=anchore/grype
+          VERSION: v0.124.0
+          SHA256: eac3d7bfde660dcf286c32da3e470e1dd957fe5fe31bf4b32967587b35fb28fe
+        run: |
+          set -euo pipefail
+          bin=$RUNNER_TEMP/bin; mkdir -p "$bin"
+          tgz=$RUNNER_TEMP/grype.tar.gz
+          curl -fsSL --retry 3 -o "$tgz" \
+            "https://github.com/anchore/grype/releases/download/$VERSION/grype_${VERSION#v}_linux_amd64.tar.gz"
+          echo "$SHA256  $tgz" | sha256sum --strict -c -
+          tar -xzf "$tgz" -C "$bin" grype
+          echo "$bin" >> "$GITHUB_PATH"
+      - env:
+          TOKEN: ${{ github.token }}
+        run: scripts/maintenance-check.sh --issue
 
   # Cancels every run older than 60 minutes that still runs or waits. Runs of
   # .github/workflows/release.yml wait in the environment for the owner's

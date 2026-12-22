@@ -12,23 +12,25 @@
 # so no checkout, setup or cache restore runs. A new step needs that if too.
 # The job size lives in size.yml: release.yml calls this workflow with
 # contents: read only, and GitHub rejects a called job asking for more.
+# Maintenance run (branch maint/** or tag X.Y.Z): the job changes sets
+# MAINTENANCE=1, then a make target that is not configured fails (Makefile).
 # Platform switch: always on Forgejo; on GitHub only via release.yml or CI_ON_GITHUB.
 # Manual start: repotools/new-project.sh (NightDragon/scripts) starts the first run of a new project when its
 # first push found Actions still off (GitHub) and no run came.
 # run-name in every workflow: [<workflow>, <target>] - <content>; target is PR <n>,
-# main, the tag, Run <run_number> or manual, never a "#": Forgejo would link only the
+# the branch, the tag, Run <run_number> or manual, never a "#": Forgejo would link only the
 # part after it, not the whole name. A called workflow keeps the caller's name.
-# Push to main: fixed text, because head_commit.message brings the whole body
+# Push to main or a maintenance branch maint/X.Y.Z: fixed text, because head_commit.message brings the whole body
 # into the name on GitHub and Forgejo, and expressions cannot cut its first line.
 name: CI
 run-name: >-
   ${{ github.event_name == 'pull_request' && format('[CI, PR {0}] - {1}', github.event.pull_request.number, github.event.pull_request.title)
-  || github.event_name == 'push' && '[CI, main] - Lint, tests, acceptance, secrets'
+  || github.event_name == 'push' && format('[CI, {0}] - Lint, tests, acceptance, secrets', github.ref_name)
   || '[CI, manual] - Lint, tests, acceptance, secrets' }}
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, 'maint/**']
   workflow_dispatch:
   # No secrets: key here: Forgejo rejects it (only inputs and outputs). Callers
   # pass secrets: inherit, so the Docker Hub pull login sees DOCKERHUB_PULL_*.
@@ -53,19 +55,27 @@ jobs:
     timeout-minutes: 5
     outputs:
       code: ${{ steps.scope.outputs.code }}
+      maintenance: ${{ steps.scope.outputs.maintenance }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
       - id: scope
-        run: echo "code=$(scripts/ci-scope.sh)" >> "$GITHUB_OUTPUT"   # true | false
+        run: |
+          echo "code=$(scripts/ci-scope.sh)" >> "$GITHUB_OUTPUT"   # true | false
+          maint=
+          if [[ "$GITHUB_REF" =~ ^refs/(heads/maint/.+|tags/v[0-9]+\.[0-9]+\.[0-9]+)$ ||
+            "${GITHUB_HEAD_REF:-}" == maint/* ]]; then maint=1; fi
+          echo "maintenance=$maint" >> "$GITHUB_OUTPUT"
 
   lint:
     needs: changes
     if: inputs.runner != '' || github.server_url != 'https://github.com' || vars.CI_ON_GITHUB == 'true'
     runs-on: ${{ inputs.runner || (github.event.pull_request.head.repo.fork && 'ubuntu-26.04') || vars.CI_RUNNER || 'ubuntu-26.04' }}
     timeout-minutes: 15
+    env:
+      MAINTENANCE: ${{ needs.changes.outputs.maintenance }}
     steps:
       - name: Scope
         if: needs.changes.outputs.code != 'true'
@@ -80,15 +90,16 @@ jobs:
       - name: shellcheck of every *.sh
         if: needs.changes.outputs.code == 'true'
         env:
-          VERSION: 0.11.0
+          # renovate: datasource=github-release-attachments depName=koalaman/shellcheck
+          VERSION: v0.11.0
           SHA256: 8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198
         run: |
           set -euo pipefail
           txz=$RUNNER_TEMP/shellcheck.tar.xz
           curl -fsSL --retry 3 -o "$txz" \
-            "https://github.com/koalaman/shellcheck/releases/download/v$VERSION/shellcheck-v$VERSION.linux.x86_64.tar.xz"
+            "https://github.com/koalaman/shellcheck/releases/download/$VERSION/shellcheck-$VERSION.linux.x86_64.tar.xz"
           echo "$SHA256  $txz" | sha256sum --strict -c -
-          tar -xJf "$txz" -C "$RUNNER_TEMP" --strip-components=1 "shellcheck-v$VERSION/shellcheck"
+          tar -xJf "$txz" -C "$RUNNER_TEMP" --strip-components=1 "shellcheck-$VERSION/shellcheck"
           git ls-files -z -- '*.sh' | xargs -0 -r "$RUNNER_TEMP/shellcheck" -x
       # <<< no-image-only
       - if: needs.changes.outputs.code == 'true'
@@ -99,6 +110,8 @@ jobs:
     if: inputs.runner != '' || github.server_url != 'https://github.com' || vars.CI_ON_GITHUB == 'true'
     runs-on: ${{ inputs.runner || (github.event.pull_request.head.repo.fork && 'ubuntu-26.04') || vars.CI_RUNNER || 'ubuntu-26.04' }}
     timeout-minutes: 15
+    env:
+      MAINTENANCE: ${{ needs.changes.outputs.maintenance }}
     steps:
       - name: Scope
         if: needs.changes.outputs.code != 'true'
@@ -108,6 +121,10 @@ jobs:
         with:
           persist-credentials: false
       # Language setup with cache (setup-go, setup-node, setup-python ...), each with if: needs.changes.outputs.code == 'true'
+      - if: needs.changes.outputs.code == 'true'
+        run: scripts/release-version-test.sh
+      - if: needs.changes.outputs.code == 'true'
+        run: scripts/maintenance-check-test.sh
       # >>> image-only
       - if: needs.changes.outputs.code == 'true'
         run: scripts/dockerhub-describe-test.sh
@@ -120,6 +137,8 @@ jobs:
     if: inputs.runner != '' || github.server_url != 'https://github.com' || vars.CI_ON_GITHUB == 'true'
     runs-on: ${{ inputs.runner || (github.event.pull_request.head.repo.fork && 'ubuntu-26.04') || vars.CI_RUNNER || 'ubuntu-26.04' }}
     timeout-minutes: 15
+    env:
+      MAINTENANCE: ${{ needs.changes.outputs.maintenance }}
     steps:
       - name: Scope
         if: needs.changes.outputs.code != 'true'
@@ -149,12 +168,13 @@ jobs:
           fetch-depth: 0
       - name: gitleaks
         env:
-          VERSION: 8.30.1
+          # renovate: datasource=github-release-attachments depName=gitleaks/gitleaks
+          VERSION: v8.30.1
           SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
         run: |
           tgz=$RUNNER_TEMP/gitleaks.tar.gz
           curl -fsSL --retry 3 -o "$tgz" \
-            "https://github.com/gitleaks/gitleaks/releases/download/v$VERSION/gitleaks_${VERSION}_linux_x64.tar.gz"
+            "https://github.com/gitleaks/gitleaks/releases/download/$VERSION/gitleaks_${VERSION#v}_linux_x64.tar.gz"
           echo "$SHA256  $tgz" | sha256sum --strict -c -
           tar -xzf "$tgz" -C "$RUNNER_TEMP" gitleaks
       - name: Scan
@@ -184,6 +204,7 @@ jobs:
   # Called from a release, Forgejo sets github.event_name to workflow_call:
   # inputs.runner marks that call.
   full:
+    needs: changes
     if: (github.event_name == 'push' || inputs.runner != '') && (inputs.runner != '' || github.server_url != 'https://github.com' || vars.CI_ON_GITHUB == 'true')
     runs-on: ${{ inputs.runner || vars.CI_RUNNER || 'ubuntu-26.04' }}
     timeout-minutes: 30
@@ -193,11 +214,17 @@ jobs:
         target:
           - test-all
           - audit
-          - image   # image-only
+          - e2e
+          # One entry builds the image once for the targets that need it.
+          - image smoke upgrade scan   # image-only
+          - smoke upgrade   # no-image-only
+    env:
+      MAINTENANCE: ${{ needs.changes.outputs.maintenance }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0                 # tags: upgrade starts the last final release
       # >>> image-only
       # Docker Hub pulls count against the account, not the shared anonymous
       # limit of the runner's address (HTTP 429). Without the secrets (a fork,
@@ -213,5 +240,21 @@ jobs:
           registry: docker.io
           username: ${{ secrets.DOCKERHUB_PULL_USERNAME }}
           password: ${{ secrets.DOCKERHUB_PULL_TOKEN }}
+      # Grype as release archive, pinned by checksum, like gitleaks.
+      - name: Grype
+        if: contains(matrix.target, 'scan')
+        env:
+          # renovate: datasource=github-release-attachments depName=anchore/grype
+          VERSION: v0.124.0
+          SHA256: eac3d7bfde660dcf286c32da3e470e1dd957fe5fe31bf4b32967587b35fb28fe
+        run: |
+          set -euo pipefail
+          bin=$RUNNER_TEMP/bin; mkdir -p "$bin"
+          tgz=$RUNNER_TEMP/grype.tar.gz
+          curl -fsSL --retry 3 -o "$tgz" \
+            "https://github.com/anchore/grype/releases/download/$VERSION/grype_${VERSION#v}_linux_amd64.tar.gz"
+          echo "$SHA256  $tgz" | sha256sum --strict -c -
+          tar -xzf "$tgz" -C "$bin" grype
+          echo "$bin" >> "$GITHUB_PATH"
       # <<< image-only
-      - run: make ${{ matrix.target }}
+      - run: make -k ${{ matrix.target }}

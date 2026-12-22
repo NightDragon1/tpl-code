@@ -13,10 +13,11 @@
 # registry gets its tags with the build: the runner builds with the docker driver
 # of its dind, which trusts the root CA but cannot push by digest. Then the Forgejo release;
 # last, for a final version, the Docker Hub description, so a failure there
-# cannot stop the release. It uses its own token DOCKERHUB_DESCRIBE_TOKEN (Read,
+# cannot stop the release, and the maintenance issue is closed. It uses its own token DOCKERHUB_DESCRIBE_TOKEN (Read,
 # Write, Delete); DOCKERHUB_TOKEN (Read & Write) only pushes. Without
 # DOCKERHUB_DESCRIBE_TOKEN the step checks the texts and skips with a warning.
 # Manual start: dry run, builds both platforms without login, push or signature.
+# Version rules and image tags: scripts/release-version.sh.
 # Forgejo has no environment approval: the protected tags v* (owner and
 # claude-code) are the gate. Secrets REGISTRY_*, COSIGN_* and DOCKERHUB_* are user
 # secrets of the owner and hold for all repos; cosign.pub is the public key.
@@ -59,26 +60,25 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0                 # all tags, for release-version.sh
       - id: v
         env:
           TAG: ${{ inputs.tag || github.ref_name }}
           HUB_ON: ${{ vars.PUBLISH_FROM_FORGEJO == 'true' }}
         run: |
           set -euo pipefail
-          ver="${TAG#v}"
-          [[ "$ver" =~ ^[0-9]+\.[0-9]+(-rc[0-9]+)?$ ]] || { echo "::error::tag scheme violated: $TAG"; exit 1; }
+          out=$(scripts/release-version.sh "$TAG")
+          get() { sed -n "s/^$1=//p" <<<"$out"; }
+          ver=$(get version) rc=$(get rc) pre=$(get prerelease)
           grep -q 'BEGIN PUBLIC KEY' cosign.pub || { echo "::error::cosign.pub is no public key"; exit 1; }
           name="${GITHUB_REPOSITORY#*/}"
           reg="$REGISTRY/${GITHUB_REPOSITORY,,}"
           hub="docker.io/${HUB_NS,,}/${name,,}"
-          rc=false; [[ "$ver" == *-rc* ]] && rc=true
-          pre=$rc;  [[ "$ver" == 0.* ]] && pre=true
           # tags: local registry, hub_tags: Docker Hub (used only with PUBLISH_FROM_FORGEJO).
-          tags="$reg:$ver"; hub_tags="$hub:$ver"
-          if [ "$pre" = false ]; then
-            grep -qx "## $ver" CHANGELOG.md || { echo "::error::no section '## $ver' in CHANGELOG.md"; exit 1; }
-            m="${ver%%.*}"; tags="$tags,$reg:$m"; hub_tags="$hub_tags,$hub:$m"
-          fi
+          tags='' hub_tags=''
+          for t in $(get image_tags); do
+            tags="${tags:+$tags,}$reg:$t"; hub_tags="${hub_tags:+$hub_tags,}$hub:$t"
+          done
           { echo "version=$ver"; echo "reg=$reg"; echo "hub=$hub"; echo "hub_on=$HUB_ON"; echo "tags=$tags"
             echo "hub_tags=$hub_tags"
             echo "rc=$rc"; echo "prerelease=$pre"; } | tee -a "$GITHUB_OUTPUT"
@@ -128,6 +128,7 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: write                    # Forgejo release
+      issues: write                      # maintenance issue
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -156,13 +157,14 @@ jobs:
       # (gettext), which the Forgejo runner image does not have.
       - name: cosign
         env:
-          VERSION: 3.1.6
+          # renovate: datasource=github-release-attachments depName=sigstore/cosign
+          VERSION: v3.1.6
           SHA256: 318a99ade4156a0c4113aa983b46c0a0830fa7896a096c63121ee47b610a94c6
         run: |
           set -euo pipefail
           bin=$RUNNER_TEMP/bin; mkdir -p "$bin"
           curl -fsSL --retry 3 -o "$bin/cosign" \
-            "https://github.com/sigstore/cosign/releases/download/v$VERSION/cosign-linux-amd64"
+            "https://github.com/sigstore/cosign/releases/download/$VERSION/cosign-linux-amd64"
           echo "$SHA256  $bin/cosign" | sha256sum --strict -c -
           chmod +x "$bin/cosign"
           echo "$bin" >> "$GITHUB_PATH"
@@ -299,6 +301,7 @@ jobs:
             echo "::error::$REPO:latest exists"; exit 1
           fi
       - name: Forgejo release with the SBOMs
+        id: release
         env:
           TOKEN: ${{ github.token }}
           API: ${{ github.server_url }}/api/v1
@@ -348,3 +351,11 @@ jobs:
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
           DOCKERHUB_DESCRIBE_TOKEN: ${{ secrets.DOCKERHUB_DESCRIBE_TOKEN }}
         run: scripts/dockerhub-describe.sh "$VERSION"
+      - name: Close the maintenance issue
+        if: ${{ !cancelled() && steps.release.outcome == 'success' && needs.version.outputs.rc != 'true' }}
+        env:
+          TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          scripts/maintenance-check.sh close "$VERSION" ||
+            echo "::warning::maintenance issue not closed"

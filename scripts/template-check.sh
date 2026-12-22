@@ -7,7 +7,8 @@
 # repository with test values (scripts/template-fill.sh, the same script
 # new-project.sh runs), then checks the layout of the mode, runs actionlint on
 # the resulting workflows (lint, test and acceptance of ci.yml run on
-# documentation too), and make lint test acceptance and (with an image)
+# documentation too), and make lint test acceptance, scripts/release-version-test.sh,
+# scripts/maintenance-check-test.sh and (with an image)
 # scripts/dockerhub-describe-test.sh, without an image shellcheck on every *.sh
 # (as the lint job of ci.yml) in it. First it tests the permissions removal and
 # the image markers of the fill script on fixtures.
@@ -26,6 +27,7 @@ case $mode in
 esac
 # No git setting of the caller reaches the copy.
 while IFS= read -r v; do unset "$v"; done < <(env | awk -F= '/^GIT_/ { print $1 }')
+unset MAINTENANCE AUDIT AUDIT_NA
 root=$(cd "$(dirname "$0")/.." && pwd)
 command -v actionlint >/dev/null || die "actionlint is missing"
 if [ "$mode" = local-no-image ]; then command -v shellcheck >/dev/null || die "shellcheck is missing"; fi
@@ -131,7 +133,7 @@ if [ "$mode" = local-no-image ]; then
   [ ! -e .github/workflows ] || die ".github/workflows exists"
   for f in ci nightly size release-files; do [ -f ".forgejo/workflows/$f.yml" ] || die ".forgejo/workflows/$f.yml missing"; done
   for f in release dockerhub-describe release-local; do [ ! -e ".forgejo/workflows/$f.yml" ] || die "$f.yml must go with --no-image"; done
-  for f in Dockerfile deploy/bastelpi deploy/dockerhub scripts/dockerhub-describe.sh scripts/dockerhub-describe-test.sh; do
+  for f in Dockerfile deploy/bastelpi deploy/dockerhub scripts/dockerhub-describe.sh scripts/dockerhub-describe-test.sh scripts/scan.sh; do
     [ ! -e "$f" ] || die "$f must go with --no-image"
   done
   [ "$(cat .image)" = none ] || die ".image is not none"
@@ -213,6 +215,12 @@ for job in lint test acceptance; do
   ' "$ci" || die "$ci: job $job skips documentation by its job if or runs a step on it (see above)"
 done
 
+# Every tool pinned by checksum carries the comment Renovate reads (renovate.json).
+for f in "${workflows[@]}"; do
+  [ "$(grep -c ' SHA256: ' "$f")" = "$(grep -A1 '# renovate: datasource=github-release-attachments ' "$f" | grep -c ' VERSION: v')" ] ||
+    die "$f: a pinned tool without its renovate comment"
+done
+
 echo "== actionlint ${workflows[*]}"
 # Config by path: with --local there is no .github/workflows to find it from.
 actionlint -config-file .github/actionlint.yaml "${workflows[@]}"
@@ -223,6 +231,29 @@ if [ "$mode" = local-no-image ]; then
 fi
 echo "== make lint test acceptance ($mode)"
 make lint test acceptance
+echo "== make targets: not configured, not applicable ($mode)"
+targets=(build lint test test-all acceptance e2e audit image smoke upgrade)
+for t in "${targets[@]}"; do
+  out=$(make -s "$t" 2>&1) || die "make $t: red without MAINTENANCE: $out"
+  grep -q "::warning::$t: not configured" <<<"$out" || die "make $t: no warning: $out"
+  if out=$(make -s "$t" MAINTENANCE=1 2>&1); then die "make $t passes a maintenance run: $out"; fi
+  grep -q "::error::$t: not configured" <<<"$out" || die "make $t on maintenance: $out"
+done
+# shellcheck disable=SC2016 # make syntax
+printf 'na: ; $(call NA,no data)\nempty: ; $(call NA,)\n' >"$tmp/na.mk"
+out=$(make -s -f Makefile -f "$tmp/na.mk" na MAINTENANCE=1) && [ "$out" = 'na: not applicable: no data' ] ||
+  die "not applicable: $out"
+if make -s -f Makefile -f "$tmp/na.mk" empty >/dev/null 2>&1; then die "not applicable without a reason passes"; fi
+out=$(make -s audit MAINTENANCE=1 AUDIT_NA='no dependencies') || die "audit, not applicable: $out"
+out=$(CI=true make -s audit MAINTENANCE=1 AUDIT='echo CVE-1; false') || die "audit red on maintenance: $out"
+! grep -q CVE-1 <<<"$out" || die "audit shows its list in the CI on maintenance: $out"
+out=$(CI='' GITHUB_ACTIONS='' make -s audit MAINTENANCE=1 AUDIT='echo CVE-1; false') || die "audit, local, red: $out"
+grep -q CVE-1 <<<"$out" || die "audit, local maintenance run shows no list: $out"
+if make -s audit AUDIT=false >/dev/null 2>&1; then die "audit findings must stay red without MAINTENANCE"; fi
+echo "== scripts/release-version-test.sh ($mode)"
+scripts/release-version-test.sh
+echo "== scripts/maintenance-check-test.sh ($mode)"
+scripts/maintenance-check-test.sh
 if [ "$mode" != local-no-image ]; then
   echo "== scripts/dockerhub-describe-test.sh ($mode)"
   scripts/dockerhub-describe-test.sh

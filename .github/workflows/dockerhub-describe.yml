@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Published version whose texts are set, e.g. 1.1
+        description: Published version whose texts are set, e.g. 1.1 or 1.1.1
         required: true
 permissions:
   contents: read
@@ -32,7 +32,7 @@ jobs:
       - env:
           VERSION: ${{ inputs.version }}
         run: |
-          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+$ ]] || { echo "::error::$VERSION is not a release"; exit 1; }
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+(\.[1-9][0-9]*)?$ ]] || { echo "::error::$VERSION is not a release"; exit 1; }
       - env:
           VERSION: ${{ inputs.version }}
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}

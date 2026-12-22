@@ -27,7 +27,9 @@ reverse proxy.> <What is never exposed, e.g. the Docker socket.>
 
 Images: `dockerreg.services.shgnet:11001/__OWNER_LC__/__PROJEKT__` and
 `docker.io/__DOCKERHUB_NS__/__PROJEKT__` (Docker Hub only with `PUBLISH_FROM_FORGEJO`).
-Tags: `1` (newest 1.x) and the exact version such as `<X.Y>`; there is no `latest`.
+Tags: the exact version such as `<X.Y>` or `<X.Y.Z>` is fixed and never moves; `<X.Y>.x` and
+`1.x` move to the newest final release of their series (not for 0.x and release candidates).
+`<X.Y>.x` gets no more fixes after the next release. There is no `latest`.
 
 ### A: docker run
 
@@ -37,7 +39,7 @@ docker run -d --name __PROJEKT__ --restart unless-stopped \
   --memory <limit> --pids-limit <limit> \
   -p 127.0.0.1:<port>:<port> \
   -v __PROJEKT__-data:/data \
-  dockerreg.services.shgnet:11001/__OWNER_LC__/__PROJEKT__:<X.Y>
+  dockerreg.services.shgnet:11001/__OWNER_LC__/__PROJEKT__:<X.Y>.x
 ```
 
 ### B: Docker Compose
@@ -45,7 +47,7 @@ docker run -d --name __PROJEKT__ --restart unless-stopped \
 ```yaml
 services:
   __PROJEKT__:
-    image: dockerreg.services.shgnet:11001/__OWNER_LC__/__PROJEKT__:<X.Y>
+    image: dockerreg.services.shgnet:11001/__OWNER_LC__/__PROJEKT__:<X.Y>.x
     restart: unless-stopped
     read_only: true
     cap_drop: [ALL]
@@ -80,7 +82,7 @@ volumes:
 
 [`deploy/bastelpi/compose.yml`](deploy/bastelpi/compose.yml) is a Portainer stack for the
 BastelPi: add it in Portainer as a stack from this repository. Set the stack variable `TAG`
-to the version to run, e.g. `<X.Y>`; `PORT` (default `8080`) and `BIND` (default
+to the version to run, e.g. `<X.Y>.x`; `PORT` (default `8080`) and `BIND` (default
 `127.0.0.1`) change the published port.
 
 ## Links
@@ -104,8 +106,15 @@ Requirements: <tools with versions, e.g. Go 1.x, Node.js xx, Docker with Buildx>
 | `make e2e` | End-to-end tests |
 | `make audit` | Vulnerability scan of the dependencies |
 | `make image` | Builds the image for the local platform |
+| `make smoke` | Starts the built image and checks that it gets healthy |
+| `make upgrade` | Moves the data of the last final release to this state and checks it |
+| `make scan` | Vulnerability scan of the built image with Grype; never fails |
 
 <Build specifics in a few sentences.>
+
+A target that is not configured warns; on a maintenance run (branch `maint/X.Y.Z`, tag
+`X.Y.Z`, or `MAINTENANCE=1`) it fails, and `audit` reports without failing. CI logs are
+public: there `scan` lists only vulnerabilities with a fix; run locally, it lists all.
 
 ## Release from Forgejo
 
@@ -152,6 +161,16 @@ verification checks the key and the log:
 cosign verify --key cosign.pub docker.io/__DOCKERHUB_NS__/__PROJEKT__:<X.Y>
 cosign verify-attestation --key cosign.pub --type spdxjson docker.io/__DOCKERHUB_NS__/__PROJEKT__@<platform digest>
 ```
+
+## Maintenance releases
+
+A maintenance release `X.Y.Z` brings only updates and security fixes to the latest final
+release: branch `maint/X.Y.Z` from its tag, section `## X.Y.Z` in the CHANGELOG, tag
+`vX.Y.Z` without a release candidate, then a pull request back to `main`. The nightly run
+keeps the issue "Maintenance: updates due" while something is due, and a final release
+closes it. Major updates alone are not due. `scripts/maintenance-check.sh` shows the same locally, plus vulnerabilities
+without a fix. Images that are only in the local registry are not
+checked by the nightly run, which has no registry login.
 
 ## License
 
