@@ -147,11 +147,11 @@ only the two pull secrets are set per repo. One cosign key pair serves all proje
 `cosign.pub` in this repository is its public key, `cosign.key` and its password are the user secrets and
 are never committed. If `cosign.pub` is not a public key, the workflow stops before
 anything is built. In the local registry the signatures are not in a transparency log,
-so verification there skips the log check:
+so verification there skips the log check (cosign 3.1.7 or newer):
 
 ```sh
-cosign verify --key cosign.pub --insecure-ignore-tlog=true dockerreg.services.shgnet:11001/__OWNER_LC__/__PROJEKT__:<X.Y>
-cosign verify-attestation --key cosign.pub --insecure-ignore-tlog=true --type spdxjson <image@platform digest>
+cosign verify --key cosign.pub --rekor-threshold=0 dockerreg.services.shgnet:11001/__OWNER_LC__/__PROJEKT__:<X.Y>
+cosign verify-attestation --key cosign.pub --rekor-threshold=0 --type spdxjson <image@platform digest>
 ```
 
 On Docker Hub each signature and attestation is also in the public Rekor log, so

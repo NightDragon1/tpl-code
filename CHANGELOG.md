@@ -4,6 +4,10 @@ Release sections are headed `## X.Y`, maintenance releases `## X.Y.Z` (Z >= 1).
 
 ## Unreleased
 
+- cosign 3.1.7: signatures without a transparency log are verified with
+  `--rekor-threshold=0` (release notes, README, SECURITY); verifying them needs
+  cosign 3.1.7 or newer. A release image that is missing or not readable now
+  marks the maintenance check as incomplete.
 - Maintenance check (scripts/maintenance-check.sh): the nightly run keeps one
   issue "Maintenance: updates due" for the last final release; a final release
   closes it. 0.x releases are final here too; major updates and digest updates (same

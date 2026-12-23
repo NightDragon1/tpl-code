@@ -134,7 +134,7 @@ if [ "$(cat .image 2>/dev/null)" != none ] && [[ "$image" != __* ]]; then
     grep -qiE 'unauthorized|denied|not found|unknown|no basic auth' <<<"$out" || denied=0
   done
   if [ -n "$pulled" ]; then scan "docker:$pulled"
-  elif [ "$denied" = 1 ]; then echo "image of $tag not checked: not readable without a login"
+  elif [ "$denied" = 1 ]; then missed "image of $tag is not readable or missing"
   else missed "cannot pull the image of $tag"; fi
 fi
 

@@ -44,7 +44,8 @@ case $url in
 esac
 SH
 printf '#!/bin/sh\ncat "$FAKE/grype"\necho CVE-STDERR >&2\n' >"$tmp/bin/grype"
-printf '#!/bin/sh\nexit 0\n' >"$tmp/bin/docker"
+# Every pull fails with the message in $FAKE/pull-error, if there is one.
+printf '#!/bin/sh\n[ ! -f "$FAKE/pull-error" ] || { cat "$FAKE/pull-error" >&2; exit 1; }\n' >"$tmp/bin/docker"
 chmod +x "$tmp/bin/"*
 export PATH=$tmp/bin:$PATH
 
@@ -69,6 +70,7 @@ world() {
   echo v1.0.0 >"$FAKE/latest"
   match nofixpkg not-fixed CVE-NOFIX | jq -s '{matches: .}' >"$FAKE/grype"
   : >"$FAKE/writes"
+  rm -f "$FAKE/pull-error"
 }
 check() { # NAME CONDITION...
   local name=$1; shift
@@ -251,5 +253,25 @@ check close-closes wrote 'PATCH issues/7 {"state":"closed"}'
 
 world; echo "$issue" >"$FAKE/issues"; GITHUB_SERVER_URL=https://github.com run close 1.5
 check github-finds-the-issue wrote 'PATCH issues/7 {"state":"closed"}'
+
+# The published image of the release. The template has a placeholder for its
+# name, so these cases run a copy of the script with a name.
+sed 's|^image=.*|image=registry.example/demo|' "$script" >"$tmp/with-image.sh"
+chmod +x "$tmp/with-image.sh"
+script=$tmp/with-image.sh
+for error in 'denied: requested access to the resource is denied' 'manifest unknown'; do
+  world; echo "$issue" >"$FAKE/issues"; echo "$error" >"$FAKE/pull-error"
+  run --issue
+  check "image ${error%%:*}: reported" has '::warning::maintenance check: image of v1.4 is not readable'
+  check "image ${error%%:*}: issue stays open" no_writes
+done
+world; echo 'manifest unknown' >"$FAKE/pull-error"; echo v1.1.0 >"$FAKE/latest"
+run --issue
+check unreadable-image-marks-the-list wrote 'the list may be incomplete'
+world; echo "$issue" >"$FAKE/issues"; echo 'manifest unknown' >"$FAKE/pull-error"; echo none >.image
+run --issue
+check no-image-says-nothing hasnt 'image of'
+check no-image-closes wrote 'PATCH issues/7 {"state":"closed"}'
+rm .image
 
 [ "$fails" = 0 ] || { echo "$fails failed"; exit 1; }

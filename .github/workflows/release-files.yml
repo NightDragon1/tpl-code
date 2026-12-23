@@ -84,8 +84,8 @@ jobs:
       - name: cosign
         env:
           # renovate: datasource=github-release-attachments depName=sigstore/cosign
-          VERSION: v3.1.6
-          SHA256: 318a99ade4156a0c4113aa983b46c0a0830fa7896a096c63121ee47b610a94c6
+          VERSION: v3.1.7
+          SHA256: 51c91de4d1a42872db0067b48518175e8cb08f6c1d53c21bdc8cb1c552f53afe
         run: |
           set -euo pipefail
           bin=$RUNNER_TEMP/bin; mkdir -p "$bin"
@@ -107,7 +107,7 @@ jobs:
           cosign signing-config create --out "$sc"
           cosign sign-blob --yes --key env://COSIGN_PRIVATE_KEY --signing-config "$sc" \
             --bundle dist/SHA256SUMS.sigstore.json dist/SHA256SUMS
-          cosign verify-blob --key cosign.pub --insecure-ignore-tlog=true \
+          cosign verify-blob --key cosign.pub --rekor-threshold=0 \
             --bundle dist/SHA256SUMS.sigstore.json dist/SHA256SUMS
           (cd dist && sha256sum --strict -c SHA256SUMS)
       - name: Forgejo release with archive, SHA256SUMS and signature
@@ -127,7 +127,7 @@ jobs:
             awk -v h="## $VERSION" '$0 == h { f = 1; next } /^## / { if (f) exit } f' CHANGELOG.md > notes.md
           fi
           # shellcheck disable=SC2016 # backticks are Markdown
-          printf '\n### Verify\n\n```sh\ncosign verify-blob --key cosign.pub --insecure-ignore-tlog=true \\\n  --bundle SHA256SUMS.sigstore.json SHA256SUMS\nsha256sum -c SHA256SUMS\n```\n' >> notes.md
+          printf '\n### Verify\n\ncosign 3.1.7 or newer:\n\n```sh\ncosign verify-blob --key cosign.pub --rekor-threshold=0 \\\n  --bundle SHA256SUMS.sigstore.json SHA256SUMS\nsha256sum -c SHA256SUMS\n```\n' >> notes.md
           auth=(-H "Authorization: token $TOKEN")
           id=$(jq -n --arg t "$TAG" --arg n "$VERSION" --rawfile b notes.md --argjson p "$PRERELEASE" \
               '{tag_name: $t, name: $n, body: $b, prerelease: $p}' |

@@ -31,10 +31,10 @@ curl -fsSL https://git.services.shgnet:11110/__OWNER__/__PROJEKT__/raw/tag/<tag>
 
 Every tag `v*` makes a Forgejo release with the source archive
 `__PROJEKT__-<tag>.tar.gz`, `SHA256SUMS` over the archive and the signature
-`SHA256SUMS.sigstore.json` (the owner's cosign key, no transparency log):
+`SHA256SUMS.sigstore.json` (the owner's cosign key, no transparency log). Verification needs cosign 3.1.7 or newer:
 
 ```sh
-cosign verify-blob --key cosign.pub --insecure-ignore-tlog=true \
+cosign verify-blob --key cosign.pub --rekor-threshold=0 \
   --bundle SHA256SUMS.sigstore.json SHA256SUMS
 sha256sum -c SHA256SUMS
 ```

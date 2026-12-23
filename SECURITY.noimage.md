@@ -18,9 +18,9 @@ Only the latest release receives security fixes.
 
 ## Verifying releases
 Every release carries `SHA256SUMS` and its signature `SHA256SUMS.sigstore.json`, made
-with the owner's cosign key (`cosign.pub` in this repository; cosign 3 or newer) and no
+with the owner's cosign key (`cosign.pub` in this repository; cosign 3.1.7 or newer) and no
 transparency log:
 
-    cosign verify-blob --key cosign.pub --insecure-ignore-tlog=true \
+    cosign verify-blob --key cosign.pub --rekor-threshold=0 \
       --bundle SHA256SUMS.sigstore.json SHA256SUMS
     sha256sum -c SHA256SUMS

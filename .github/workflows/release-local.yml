@@ -158,8 +158,8 @@ jobs:
       - name: cosign
         env:
           # renovate: datasource=github-release-attachments depName=sigstore/cosign
-          VERSION: v3.1.6
-          SHA256: 318a99ade4156a0c4113aa983b46c0a0830fa7896a096c63121ee47b610a94c6
+          VERSION: v3.1.7
+          SHA256: 51c91de4d1a42872db0067b48518175e8cb08f6c1d53c21bdc8cb1c552f53afe
         run: |
           set -euo pipefail
           bin=$RUNNER_TEMP/bin; mkdir -p "$bin"
@@ -208,13 +208,13 @@ jobs:
           # Signed without a transparency log, so the check of the log is skipped.
           IFS=, read -ra refs <<<"$TAGS"
           for ref in "${refs[@]}"; do
-            cosign verify --key cosign.pub --insecure-ignore-tlog=true "$ref" >/dev/null
+            cosign verify --key cosign.pub --rekor-threshold=0 "$ref" >/dev/null
             echo "signed: $ref"
           done
           docker buildx imagetools inspect --raw "$REPO@$DIGEST" |
             jq -r '.manifests[] | select(.platform.os != "unknown") | .digest' |
             while read -r pd; do
-              cosign verify-attestation --key cosign.pub --insecure-ignore-tlog=true --type spdxjson "$REPO@$pd" >/dev/null
+              cosign verify-attestation --key cosign.pub --rekor-threshold=0 --type spdxjson "$REPO@$pd" >/dev/null
               echo "SBOM attested: $REPO@$pd"
             done
           if docker buildx imagetools inspect "$REPO:latest" >/dev/null 2>&1; then
@@ -252,7 +252,7 @@ jobs:
           # public Sigstore instance (TUF) and writes each signature and attestation
           # to the public Rekor log ("cosign sign --key cosign.key <IMAGE DIGEST>":
           # "sign a container image and upload to the transparency log", cosign
-          # sign --help, v3.1.6). The image is public on Docker Hub anyway.
+          # sign --help, v3.1.7). The image is public on Docker Hub anyway.
           # Retries only for registry network errors, at most 4 attempts
           retry() { for i in 1 2 3 4; do "$@" && return 0; [ "$i" = 4 ] && return 1; echo "attempt $i failed"; sleep 5; done; }
           retry cosign sign --yes --key env://COSIGN_PRIVATE_KEY "$REPO@$DIGEST"   # index
@@ -273,7 +273,7 @@ jobs:
           REPO: ${{ needs.version.outputs.hub }}
         run: |
           set -euo pipefail
-          # Default verification: key and the Rekor entry (no --insecure-ignore-tlog).
+          # Default verification: key and the Rekor entry (no --rekor-threshold=0).
           cosign verify --key cosign.pub "$REPO@$DIGEST" >/dev/null
           echo "signed, in Rekor: $REPO@$DIGEST"
           docker buildx imagetools inspect --raw "$REPO@$DIGEST" |
@@ -324,7 +324,7 @@ jobs:
           # shellcheck disable=SC2016 # backticks are Markdown
           if [ "$HUB_ON" = true ]; then printf -- '- `%s:%s`\n' "$HUB" "$VERSION" >> notes.md; fi
           # shellcheck disable=SC2016 # backticks are Markdown
-          printf '\nVerify: `cosign verify --key cosign.pub --insecure-ignore-tlog=true %s:%s`\n' "$REG" "$VERSION" >> notes.md
+          printf '\nVerify (cosign 3.1.7 or newer): `cosign verify --key cosign.pub --rekor-threshold=0 %s:%s`\n' "$REG" "$VERSION" >> notes.md
           # shellcheck disable=SC2016 # backticks are Markdown
           if [ "$HUB_ON" = true ]; then printf 'Docker Hub (signature in the public Rekor log): `cosign verify --key cosign.pub %s:%s`\n' "$HUB" "$VERSION" >> notes.md; fi
           auth=(-H "Authorization: token $TOKEN")
