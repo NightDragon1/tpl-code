@@ -2,8 +2,8 @@
 <One sentence: what it is.> License: __SPDX__.
 
 ## Befehle
-make build | lint | test | check | acceptance | e2e | audit | image | smoke | upgrade | scan
-make check: Build, Lint, Tests, Pruefsummen der Abnahmetests; ohne die Abnahmetests selbst.
+make build | lint | test | guard | check | acceptance | e2e | audit | image | smoke | upgrade | scan
+make check: Build, Lint, Tests, Pruefsummen der Abnahmetests, Waechter; ohne die Abnahmetests selbst.
 Vor jedem Commit prueft ein Hook: gitleaks und make check; bei Rot kein Commit. make hooks
 richtet ihn ein (laeuft bei jedem Sitzungsstart). Nie umgehen. Roter Test zuerst: eigener
 Commit nur mit Testdateien und Trailer "Expected-Red: <ID>". Generierten Code mit stagen.
@@ -19,7 +19,7 @@ Commit nur mit Testdateien und Trailer "Expected-Red: <ID>". Generierten Code mi
   IDs in die erste Zeile des PR-Texts.
 - Tests entfernen GIT_* vor jedem git-Aufruf und schreiben nie in die git-Config.
 - Code, Kommentare, Commits, PRs, Nutzerdoku: Englisch.
-- Tests nie abschwaechen oder loeschen, um gruen zu werden.
+- Pruefungen nicht abschwaechen: make guard stoppt es; Ausnahme nur mit Trailer "Guard-Allow: <Grund>".
 <!-- >>> no-image-only -->
 
 ## Gestreamte Skripte (.image = none)

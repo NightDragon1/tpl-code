@@ -7,10 +7,12 @@
 #                                     its worktrees (make hooks; Claude Code
 #                                     runs it at the start of every session)
 #   commit-gate.sh pre-commit         secret scan of the staged changes
-#   commit-gate.sh commit-msg <file>  make check; only make lint for a red test
+#   commit-gate.sh commit-msg <file>  make check; only make lint guard for a red test
 # Red test first: a commit with the trailer "Expected-Red: <ID>" in its message
 # may be red, but only changes test files (is_test below). The fix follows in
 # a commit of its own.
+# make guard (scripts/check-guard.sh) runs in both cases; its exception is the
+# trailer "Guard-Allow: <reason>". It sources this file for is_test.
 # The installed hooks only call this script, so each worktree runs its own copy.
 # gitleaks: from PATH, else ~/.local/bin; the variable GITLEAKS overrides both.
 set -euo pipefail
@@ -50,7 +52,7 @@ scan() {
 }
 
 message() { # file of the commit message
-  local ids files f v target=check
+  local ids files f v targets=(check)
   ids=$(git interpret-trailers --parse <"$1" | sed -n 's/^Expected-Red: *//p')
   if grep -qi '^Expected-Red' "$1" && [ -z "$ids" ]; then
     die "Expected-Red has to be a trailer: last paragraph of the message, \"Expected-Red: <ID>\""
@@ -63,13 +65,18 @@ message() { # file of the commit message
     while IFS= read -r f; do
       [ -z "$f" ] || is_test "$f" || die "Expected-Red, but $f is no test file; the fix needs a commit of its own"
     done <<<"$files"
-    target=lint
-    echo "commit gate: expected red ($(paste -sd, - <<<"$ids")), only make lint"
+    targets=(lint guard)
+    echo "commit gate: expected red ($(paste -sd, - <<<"$ids")), only make lint guard"
   fi
+  # The guard needs the message and the index of this commit (git commit -a has its own).
+  export GUARD_MESSAGE=$1 GUARD_INDEX=${GIT_INDEX_FILE:-}
   # git sets variables that point at this clone; the tests must not inherit them.
   while IFS= read -r v; do unset "$v"; done < <(env | sed -n 's/^\(GIT_[A-Z_]*\)=.*/\1/p')
-  make -s "$target" || die "make $target is red, no commit"
+  make -s "${targets[@]}" || die "make ${targets[*]} is red, no commit"
 }
+
+# Sourced (check-guard.sh): only the functions.
+[ "${BASH_SOURCE[0]}" = "$0" ] || return 0
 
 cd "$(git rev-parse --show-toplevel)"
 case ${1:-} in

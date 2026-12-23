@@ -84,7 +84,11 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0                 # make guard compares with the merge base
       # Language setup with cache (setup-go, setup-node, setup-python ...), each with if: needs.changes.outputs.code == 'true'
+      # The guard against weakened checks: a step here, not a required check of its own.
+      - if: needs.changes.outputs.code == 'true'
+        run: make guard
       # >>> no-image-only
       # shellcheck as release archive, pinned by checksum, like actionlint and gitleaks.
       - name: shellcheck of every *.sh

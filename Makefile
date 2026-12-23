@@ -10,7 +10,7 @@
 # check is the gate before every commit (scripts/commit-gate.sh, make hooks).
 # It leaves out the acceptance tests, which stay red until their part is built,
 # and checks only that they are unchanged. Keep it under 2 minutes.
-.PHONY: build lint test test-all acceptance sums check hooks e2e audit audit-deps image image-all sbom stubs smoke upgrade scan
+.PHONY: build lint test test-all acceptance sums guard check hooks e2e audit audit-deps image image-all sbom stubs smoke upgrade scan
 
 export MAINTENANCE
 TODO = @msg="$@: not configured"; if [ "$(MAINTENANCE)" = 1 ]; then echo "::error::$$msg"; exit 1; fi; echo "::warning::$$msg"
@@ -26,6 +26,7 @@ build:     ; $(TODO)   # go build ./... | npm run build
 lint:      ; $(TODO)   # golangci-lint run | ruff check .
 test:
 	@bash scripts/commit-gate-test.sh
+	@bash scripts/check-guard-test.sh
 	$(TODO)   # go test -race $(PKGS)
 test-all:  ; $(TODO)   # go test -race ./...
 e2e:       ; $(TODO)   # npx playwright test
@@ -40,5 +41,6 @@ stubs:     ; @echo "stubs: not configured yet"   # test that lists open 501 stub
 acceptance: sums
 	$(TODO)   # <acceptance tests>
 sums:      ; @if [ -s acceptance/SHA256SUMS ]; then sha256sum --quiet -c acceptance/SHA256SUMS; fi
-check:     build lint test sums
+guard:     ; @bash scripts/check-guard.sh
+check:     build lint test sums guard
 hooks:     ; @bash scripts/commit-gate.sh install

@@ -23,11 +23,12 @@ git init -q -b main "$r"
 cd "$r"
 mkdir scripts acceptance
 touch acceptance/.gitkeep
-cp "$root/scripts/commit-gate.sh" scripts/
+cp "$root/scripts/commit-gate.sh" "$root/scripts/check-guard.sh" scripts/
 # shellcheck disable=SC2016 # make expands it
 # check is red while the file red is there; it also stops on a GIT_DIR of the hook.
 printf '%s\n' 'lint: ; @test ! -e nolint' \
-  'check: lint ; @test -z "$$GIT_DIR$$GIT_INDEX_FILE" && test ! -e red' \
+  'check: lint guard ; @test -z "$$GIT_DIR$$GIT_INDEX_FILE" && test ! -e red' \
+  'guard: ; @bash scripts/check-guard.sh' \
   'hooks: ; @bash scripts/commit-gate.sh install' >Makefile
 make -s hooks
 make -s hooks # twice changes nothing
@@ -60,6 +61,22 @@ echo 2 >acceptance/a; git add acceptance
 try stop "trailer without an ID" -m "test: a" -m "Expected-Red: soon"
 echo 2 >acceptance/a; git add acceptance
 try stop "Expected-Red outside the trailer" -m "test: a" -m "Expected-Red: FB-1" -m "More text."
+
+# The guard runs in the gate, also for a red test; it sees the message and the
+# index of the commit (git commit -a). The directive is put together, see check-guard-test.sh.
+skip="t.Sk""ip()"
+echo "$skip" >>acceptance/a
+try stop "guard: test skipped, git commit -a" -am "test: a"
+echo "$skip" >>acceptance/a
+try stop "guard: test skipped, Expected-Red" -am "test: a" -m "Expected-Red: FB-1"
+echo "$skip" >>acceptance/a
+try ok "guard: test skipped, Guard-Allow" -am "test: a" -m "Guard-Allow: needs a server"
+touch red; echo "$skip" >>acceptance/a
+try ok "guard: Expected-Red and Guard-Allow" -am "test: a" -m "Expected-Red: FB-1
+Guard-Allow: needs a server"
+rm acceptance/a
+try stop "guard: test file deleted, git commit <path>" -m "test: a" acceptance/a
+
 export GITLEAKS=$tmp/none
 echo 1 >f; git add f
 try stop "gitleaks missing" -m "feat: f"
@@ -72,6 +89,8 @@ touch red; echo 1 >f; git add f
 try stop "worktree: red check" -m "feat: f"
 echo 1 >f; git add f
 try ok "worktree: green check" -m "feat: f"
+git rm -q acceptance/a
+try stop "worktree: guard" -m "test: a"
 cd "$r"
 
 # A hook of somebody else stays.

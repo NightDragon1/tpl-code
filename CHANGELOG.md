@@ -4,6 +4,11 @@ Release sections are headed `## X.Y`, maintenance releases `## X.Y.Z` (Z >= 1).
 
 ## Unreleased
 
+- make guard (scripts/check-guard.sh), part of `make check` and of the CI job
+  lint: stops a deleted test file, a newly skipped test and a linter silenced
+  without a reason on the same line; warns when a check line leaves a test file.
+  Exception: the commit trailer `Guard-Allow: <reason>`, which the guard lists.
+  It also runs for a commit with `Expected-Red`.
 - CI: shellcheck 0.12.0; its new pipefail warnings (SC2337) are fixed.
 - cosign 3.1.7: signatures without a transparency log are verified with
   `--rekor-threshold=0` (release notes, README, SECURITY); verifying them needs
