@@ -168,9 +168,10 @@ A maintenance release `X.Y.Z` brings only updates and security fixes to the late
 release: branch `maint/X.Y.Z` from its tag, section `## X.Y.Z` in the CHANGELOG, tag
 `vX.Y.Z` without a release candidate, then a pull request back to `main`. The nightly run
 keeps the issue "Maintenance: updates due" while something is due, and a final release
-closes it. Major updates alone are not due. `scripts/maintenance-check.sh` shows the same locally, plus vulnerabilities
-without a fix. Images that are only in the local registry are not
-checked by the nightly run, which has no registry login.
+closes it. Major updates and digest updates (same version, new digest) alone are not due.
+`scripts/maintenance-check.sh` shows the same locally, plus vulnerabilities without a fix.
+The local registry allows anonymous pull, so the nightly run checks the published image
+there too.
 
 ## License
 

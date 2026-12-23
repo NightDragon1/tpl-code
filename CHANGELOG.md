@@ -6,7 +6,8 @@ Release sections are headed `## X.Y`, maintenance releases `## X.Y.Z` (Z >= 1).
 
 - Maintenance check (scripts/maintenance-check.sh): the nightly run keeps one
   issue "Maintenance: updates due" for the last final release; a final release
-  closes it. 0.x releases are final here too; major updates alone are not due.
+  closes it. 0.x releases are final here too; major updates and digest updates (same
+  version, new digest) alone are not due.
 - Renovate: the release tools pinned in the workflows (gitleaks, shellcheck,
   cosign, actionlint, Grype) get updates for version and checksum. VERSION is now
   the release tag (with v).
