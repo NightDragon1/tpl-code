@@ -193,7 +193,7 @@ if [ "$kind" = code ]; then
     fi
   else
     [ ! -e .image ] || die "$dir has .image, but no --no-image"
-    if git ls-files -- '*/release-files.yml' | grep -q .; then die "$dir has release-files.yml, but no --no-image"; fi
+    if grep -q . < <(git ls-files -- '*/release-files.yml'); then die "$dir has release-files.yml, but no --no-image"; fi
   fi
 fi
 echo "$kind: filled for $forge$( [ "$noimage" = false ] || echo ", no image")"

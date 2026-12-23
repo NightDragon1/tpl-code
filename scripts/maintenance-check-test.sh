@@ -147,7 +147,7 @@ match fixpkg fixed CVE-FIXED | jq -s '{matches: .}' >"$FAKE/grype"
 jq '. + [{state: "open", title: "Update small", head: {ref: "renovate/c"}, labels: [],
   body: "| [smalldep](u) | `1.0` -> `1.1` |"}]' "$FAKE/pulls" >"$FAKE/p" && mv "$FAKE/p" "$FAKE/pulls"
 run --issue
-section() { sed -n 's/^POST issues //p' "$FAKE/writes" | jq -r .body | awk -v m="$1" '/^## Major/ { on = 1 } on == m' | grep -qF -- "$2"; }
+section() { grep -qF -- "$2" < <(sed -n 's/^POST issues //p' "$FAKE/writes" | jq -r .body | awk -v m="$1" '/^## Major/ { on = 1 } on == m'); }
 check due-section-has-minor section 0 '`smalldep`'
 check due-section-has-fix section 0 '`fixpkg`'
 check major-section-heading wrote '## Major updates (not due)'
@@ -170,8 +170,8 @@ digits_row='| [digitdep](u) | final | digest | `1234567` → `7654321` |'
 plain_row='| [golang.org/x/exp](u) | [`2336eda` → `af1bfc2`](u) | x | x |'
 due_section() { sed -n 's/^POST issues //p' "$FAKE/writes" | jq -r .body | awk '/^## / { off = 1 } !off'; }
 digest_section() { sed -n 's/^POST issues //p' "$FAKE/writes" | jq -r .body | awk '/^## / { on = 0 } /^## Digest updates \(not due\)/ { on = 1 } on'; }
-in_due() { due_section | grep -qF -- "$1"; }
-in_digest() { digest_section | grep -qF -- "$1"; }
+in_due() { grep -qF -- "$1" < <(due_section); }
+in_digest() { grep -qF -- "$1" < <(digest_section); }
 
 for state in open closed; do
   world

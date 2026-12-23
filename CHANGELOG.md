@@ -4,6 +4,7 @@ Release sections are headed `## X.Y`, maintenance releases `## X.Y.Z` (Z >= 1).
 
 ## Unreleased
 
+- CI: shellcheck 0.12.0; its new pipefail warnings (SC2337) are fixed.
 - cosign 3.1.7: signatures without a transparency log are verified with
   `--rekor-threshold=0` (release notes, README, SECURITY); verifying them needs
   cosign 3.1.7 or newer. A release image that is missing or not readable now

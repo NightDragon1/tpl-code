@@ -98,7 +98,7 @@ expect() {
 
 # refute NAME PATTERN: output of the last good example must not contain PATTERN.
 refute() {
-  if "$tmp/repo/scripts/dockerhub-describe.sh" --dry-run 1.4 | grep -qF -- "$2"; then
+  if grep -qF -- "$2" < <("$tmp/repo/scripts/dockerhub-describe.sh" --dry-run 1.4); then
     echo "FAIL $1: output contains '$2'"; fails=$((fails + 1))
   else
     echo "ok   $1"

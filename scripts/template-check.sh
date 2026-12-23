@@ -154,7 +154,7 @@ if [ "$mode" = local-no-image ]; then
   workflows=(.forgejo/workflows/*.yml)
 else
   [ ! -e .image ] || die ".image exists with an image"
-  if git ls-files | grep -q 'release-files\.yml$'; then die "release-files.yml must go with an image"; fi
+  if grep -q 'release-files\.yml$' < <(git ls-files); then die "release-files.yml must go with an image"; fi
   if grep -q 'Gestreamte Skripte' CLAUDE.md; then die "CLAUDE.md: rules for streamed scripts with an image"; fi
   if grep -q 'image-only' .github/workflows/*.yml .forgejo/workflows/*.yml 2>/dev/null; then die "image markers left"; fi
 fi
@@ -190,7 +190,7 @@ for f in "${workflows[@]}"; do
     <(sed -n '/^run-name: /,/^on:$/p' "$root/.github/workflows/$(basename "$f")") ||
     die "run-name of $f differs from the template"
   # No '#' in a run name: Forgejo would link only the part after it.
-  ! sed -n '/^run-name: /,/^on:$/p' "$f" | grep -q '#' || die "run-name of $f contains '#'"
+  ! grep -q '#' < <(sed -n '/^run-name: /,/^on:$/p' "$f") || die "run-name of $f contains '#'"
 done
 for f in ci size template; do
   [ ! -f "$(dirname "${workflows[0]}")/$f.yml" ] ||
