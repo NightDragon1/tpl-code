@@ -5,15 +5,18 @@
 # secrets. They are separate jobs, not a matrix: a matrix job skipped by its
 # if reports no check under its matrix names, and the pull request would wait
 # forever. Renaming a job means changing the ruleset in the same step.
-# A documentation-only pull request (job changes) does not skip lint, test and
-# acceptance by their job if: Forgejo counts a skipped required check as not
-# passed, and auto-merge would wait forever. The jobs start and succeed at
-# once; every step but the first carries the if on needs.changes.outputs.code,
-# so no checkout, setup or cache restore runs. A new step needs that if too.
+# A documentation-only pull request or push to main (job changes,
+# scripts/ci-scope.sh) does not skip lint, test, acceptance and full by their
+# job if: Forgejo counts a skipped required check as not passed, and auto-merge
+# would wait forever. The jobs start and succeed at once; every step but the
+# first carries the if on needs.changes.outputs.code, so no checkout, setup or
+# cache restore runs. A new step needs that if too.
 # The job size lives in size.yml: release.yml calls this workflow with
 # contents: read only, and GitHub rejects a called job asking for more.
 # Maintenance run (branch maint/** or tag X.Y.Z): the job changes sets
 # MAINTENANCE=1, then a make target that is not configured fails (Makefile).
+# The merge back into main comes from a branch backmerge/X.Y.Z, not from maint/X.Y.Z:
+# a push to maint/** starts a full run of its own, beside the one of the pull request.
 # Platform switch: always on Forgejo; on GitHub only via release.yml or CI_ON_GITHUB.
 # Manual start: repotools/new-project.sh (NightDragon/scripts) starts the first run of a new project when its
 # first push found Actions still off (GitHub) and no run came.
@@ -45,7 +48,9 @@ permissions:
   contents: read
 concurrency:
   # Prefix ci-: called from release.yml, github.workflow is the caller's name.
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  # main: one group per commit. In a common group a later push takes the place of a
+  # waiting run, and that commit would never be checked.
+  group: ci-${{ github.workflow }}-${{ github.ref }}${{ github.ref == 'refs/heads/main' && format('-{0}', github.sha) || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   changes:
@@ -62,6 +67,9 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - id: scope
+        env:
+          BEFORE: ${{ github.event.before }}
+          TOKEN: ${{ github.token }}
         run: |
           echo "code=$(scripts/ci-scope.sh)" >> "$GITHUB_OUTPUT"   # true | false
           maint=
@@ -227,7 +235,11 @@ jobs:
     env:
       MAINTENANCE: ${{ needs.changes.outputs.maintenance }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Scope
+        if: needs.changes.outputs.code != 'true'
+        run: echo "documentation only, nothing to check"
+      - if: needs.changes.outputs.code == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0                 # tags: upgrade starts the last final release
@@ -237,10 +249,11 @@ jobs:
       # a project without them) the pulls stay anonymous.
       - name: Docker Hub sign-in check
         id: hub
+        if: needs.changes.outputs.code == 'true'
         env:
           HUB_TOKEN: ${{ secrets.DOCKERHUB_PULL_TOKEN }}
         run: echo "set=${HUB_TOKEN:+true}" >> "$GITHUB_OUTPUT"
-      - if: steps.hub.outputs.set == 'true'
+      - if: needs.changes.outputs.code == 'true' && steps.hub.outputs.set == 'true'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: docker.io
@@ -248,7 +261,7 @@ jobs:
           password: ${{ secrets.DOCKERHUB_PULL_TOKEN }}
       # Grype as release archive, pinned by checksum, like gitleaks.
       - name: Grype
-        if: contains(matrix.target, 'scan')
+        if: needs.changes.outputs.code == 'true' && contains(matrix.target, 'scan')
         env:
           # renovate: datasource=github-release-attachments depName=anchore/grype
           VERSION: v0.124.0
@@ -263,4 +276,5 @@ jobs:
           tar -xzf "$tgz" -C "$bin" grype
           echo "$bin" >> "$GITHUB_PATH"
       # <<< image-only
-      - run: make -k ${{ matrix.target }}
+      - if: needs.changes.outputs.code == 'true'
+        run: make -k ${{ matrix.target }}

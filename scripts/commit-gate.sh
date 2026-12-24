@@ -8,6 +8,8 @@
 #                                     runs it at the start of every session)
 #   commit-gate.sh pre-commit         secret scan of the staged changes
 #   commit-gate.sh commit-msg <file>  make check; only make lint guard for a red test
+# Green prints one line. Red prints the end of the output without the lines of
+# passed tests; the whole output is in commit-gate.log in the git directory.
 # Red test first: a commit with the trailer "Expected-Red: <ID>" in its message
 # may be red, but only changes test files (is_test below). The fix follows in
 # a commit of its own.
@@ -51,8 +53,13 @@ scan() {
     die "a secret in the staged changes, or the scan failed (gitleaks git --pre-commit --staged --redact --verbose shows it)"
 }
 
+# What failed: the output without passed tests, its last 40 lines.
+failed_part() {
+  grep -vE '^[[:space:]]*(ok[[:space:]]|PASS([[:space:]]|$)|--- (PASS|SKIP)|=== |\?[[:space:]]|✓|✔)' "$1" | tail -n 40
+}
+
 message() { # file of the commit message
-  local ids files f v targets=(check)
+  local ids files f v log guard note='' targets=(check)
   ids=$(git interpret-trailers --parse <"$1" | sed -n 's/^Expected-Red: *//p')
   if grep -qi '^Expected-Red' "$1" && [ -z "$ids" ]; then
     die "Expected-Red has to be a trailer: last paragraph of the message, \"Expected-Red: <ID>\""
@@ -66,13 +73,20 @@ message() { # file of the commit message
       [ -z "$f" ] || is_test "$f" || die "Expected-Red, but $f is no test file; the fix needs a commit of its own"
     done <<<"$files"
     targets=(lint guard)
-    echo "commit gate: expected red ($(paste -sd, - <<<"$ids")), only make lint guard"
+    note="expected red ($(paste -sd, - <<<"$ids")), "
   fi
+  log=$(git rev-parse --path-format=absolute --git-path commit-gate.log)
   # The guard needs the message and the index of this commit (git commit -a has its own).
   export GUARD_MESSAGE=$1 GUARD_INDEX=${GIT_INDEX_FILE:-}
   # git sets variables that point at this clone; the tests must not inherit them.
   while IFS= read -r v; do unset "$v"; done < <(env | sed -n 's/^\(GIT_[A-Z_]*\)=.*/\1/p')
-  make -s "${targets[@]}" || die "make ${targets[*]} is red, no commit"
+  if ! make -s "${targets[@]}" >"$log" 2>&1; then
+    failed_part "$log" >&2 || true
+    die "${note}make ${targets[*]} is red, no commit; whole output: $log"
+  fi
+  # The guard's exceptions and warnings stay visible as numbers.
+  guard=$(sed -n 's/^guard: \([0-9]* red, [0-9]* allowed, [0-9]* warnings\).*/\1/p' "$log" | tail -n 1)
+  echo "commit gate: ${note}make ${targets[*]} green${guard:+ (guard: $guard)}"
 }
 
 # Sourced (check-guard.sh): only the functions.

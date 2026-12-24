@@ -4,6 +4,14 @@ Release sections are headed `## X.Y`, maintenance releases `## X.Y.Z` (Z >= 1).
 
 ## Unreleased
 
+- CI: a push to main that touches documentation only ends early, like a pull request, if
+  the commit before is green. Every push to main has its own concurrency group. A file
+  moved from the code into the documentation counts as code.
+- CI: the merge back of a maintenance release comes from a branch `backmerge/X.Y.Z`; its
+  commit is checked once instead of twice.
+- Gate before every commit: one line when green; when red only what failed, the whole
+  output is in `commit-gate.log` in the git directory.
+- New projects start with an empty CHANGELOG instead of the entries of the template.
 - LICENSE: new projects get the full license text again; new-project.sh looks for the
   sentence of the placeholder, which had changed. The template CI checks it.
 - Release (Forgejo): a run again stops when the release of the tag already has files,

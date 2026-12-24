@@ -37,6 +37,7 @@ test:
 	@bash scripts/check-guard-test.sh
 	@bash scripts/shipped-test.sh
 	@bash scripts/sums-add-test.sh
+	@bash scripts/ci-scope-test.sh
 	$(TODO)   # go test -race $(PKGS)
 test-all:  ; $(TODO)   # go test -race ./...
 e2e:       ; $(TODO)   # npx playwright test

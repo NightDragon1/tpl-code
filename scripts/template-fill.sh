@@ -16,7 +16,8 @@
 #   concept   bootstrap/ goes, if an older copy still has it (the scripts
 #             moved to NightDragon/scripts repotools/).
 #   code      the template-only files go; X.forgejo.md becomes X.md (forgejo)
-#             or goes (github).
+#             or goes (github); CHANGELOG.md ends after "## Unreleased": the
+#             entries are those of the template.
 #   code, forgejo (new-project.sh --local): release.yml and
 #             dockerhub-describe.yml go, .github/workflows moves to
 #             .forgejo/workflows, awk removes every permissions block (Forgejo
@@ -120,6 +121,8 @@ if [ "$kind" = concept ]; then
   gone bootstrap
 else
   for f in "${template_only[@]}"; do gone "$f"; done
+  grep -qx '## Unreleased' CHANGELOG.md || die "CHANGELOG.md in $dir has no line '## Unreleased'"
+  sed -i '/^## Unreleased$/q' CHANGELOG.md
   if [ "$noimage" = true ]; then
     for f in Dockerfile deploy/bastelpi deploy/dockerhub scripts/dockerhub-describe.sh \
       scripts/dockerhub-describe-test.sh scripts/scan.sh .github/workflows/release-local.yml; do gone "$f"; done

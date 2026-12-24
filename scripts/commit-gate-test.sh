@@ -27,7 +27,7 @@ cp "$root/scripts/commit-gate.sh" "$root/scripts/check-guard.sh" scripts/
 # shellcheck disable=SC2016 # make expands it
 # check is red while the file red is there; it also stops on a GIT_DIR of the hook.
 printf '%s\n' 'lint: ; @test ! -e nolint' \
-  'check: lint guard ; @test -z "$$GIT_DIR$$GIT_INDEX_FILE" && test ! -e red' \
+  'check: lint guard ; @echo "ok   one"; test -z "$$GIT_DIR$$GIT_INDEX_FILE" && { test ! -e red || { echo "FAIL two"; false; }; }' \
   'guard: ; @bash scripts/check-guard.sh' \
   'hooks: ; @bash scripts/commit-gate.sh install' >Makefile
 make -s hooks
@@ -41,16 +41,25 @@ try() { # ok|stop, name, git commit arguments
   if [ "$got" = "$want" ]; then echo "ok   $name"; else echo "FAIL $name: $got, wanted $want"; cat "$tmp/log"; fails=1; fi
   git reset -q --hard && git clean -qfd
 }
+says() { # name, lines of the last commit's output, pattern it has, pattern it lacks
+  if [ "$(wc -l <"$tmp/log")" -le "$2" ] && grep -qE "$3" "$tmp/log" && ! grep -qE "$4" "$tmp/log"; then
+    echo "ok   $1"
+  else echo "FAIL $1:"; cat "$tmp/log"; fails=1; fi
+}
 git add -A
 try ok "first commit, green" -m "chore: start"
+says "green: one line with the guard's numbers" 1 '^commit gate: make check green \(guard: 0 red, 0 allowed, 0 warnings\)$' '^ok'
 echo hunter2 >f; git add f
 try stop "secret in the staged changes" -m "feat: f"
 touch red; echo 1 >f; git add f
 try stop "red check" -m "feat: f"
+says "red: the failure and the log, no passed test" 6 '^FAIL two$' '^ok'
+if grep -q '^ok   one$' .git/commit-gate.log; then echo "ok   red: the whole output is in the log"; else echo "FAIL no whole output in .git/commit-gate.log"; fails=1; fi
 touch red; echo 1 >acceptance/a; git add acceptance
 try stop "red test without the trailer" -m "test: a"
 touch red; echo 1 >acceptance/a; git add acceptance
 try ok "red test with the trailer" -m "test: a" -m "Expected-Red: FB-1"
+says "expected red: one line" 1 '^commit gate: expected red \(FB-1\), make lint guard green \(guard: ' '^ok'
 touch red nolint; echo 2 >acceptance/a; git add acceptance
 try stop "red test with the trailer, lint red" -m "test: a" -m "Expected-Red: FB-1"
 touch red; echo 2 >acceptance/a; echo 1 >f; git add acceptance f
@@ -71,6 +80,7 @@ echo "$skip" >>acceptance/a
 try stop "guard: test skipped, Expected-Red" -am "test: a" -m "Expected-Red: FB-1"
 echo "$skip" >>acceptance/a
 try ok "guard: test skipped, Guard-Allow" -am "test: a" -m "Guard-Allow: needs a server"
+says "guard: the exception shows as a number" 1 'guard: 0 red, 1 allowed, 0 warnings' '^ok'
 touch red; echo "$skip" >>acceptance/a
 try ok "guard: Expected-Red and Guard-Allow" -am "test: a" -m "Expected-Red: FB-1
 Guard-Allow: needs a server"

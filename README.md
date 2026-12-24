@@ -127,7 +127,8 @@ not the runner's shared anonymous limit:
 
 A maintenance release `X.Y.Z` brings only updates and security fixes to the latest final
 release: branch `maint/X.Y.Z` from its tag, section `## X.Y.Z` in the CHANGELOG, tag
-`vX.Y.Z` without a release candidate, then a pull request back to `main`. The nightly run
+`vX.Y.Z` without a release candidate, then a pull request back to `main` from a
+branch `backmerge/X.Y.Z`, so that its commit is checked once. The nightly run
 keeps the issue "Maintenance: updates due" while something is due, and a final release
 closes it. Major updates and digest updates (same version, new digest) alone are not due.
 `scripts/maintenance-check.sh` shows the same locally, plus vulnerabilities without a fix.
