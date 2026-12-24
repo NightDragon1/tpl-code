@@ -4,6 +4,10 @@ Release sections are headed `## X.Y`, maintenance releases `## X.Y.Z` (Z >= 1).
 
 ## Unreleased
 
+- LICENSE: new projects get the full license text again; new-project.sh looks for the
+  sentence of the placeholder, which had changed. The template CI checks it.
+- Release (Forgejo): a run again stops when the release of the tag already has files,
+  instead of attaching every file a second time.
 - Deny rules for Claude Code (.claude/settings.json): `--no-verify` and `-n` of git
   commit and the ways to delete or overwrite a remote branch, in every position and with
   `git -C`; rm -rf outside the project, docker prune and rm; writing acceptance/SHA256SUMS.

@@ -332,7 +332,11 @@ jobs:
           method=POST url=$API/repos/$GITHUB_REPOSITORY/releases
           code=$(curl -sS -o "$RUNNER_TEMP/release.json" -w '%{http_code}' "${auth[@]}" "$url/tags/$TAG")
           case $code in
-            200) method=PATCH url=$url/$(jq -er .id "$RUNNER_TEMP/release.json") ;;
+            200)
+              # A run again would attach every file a second time.
+              jq -e '(.assets // []) == []' "$RUNNER_TEMP/release.json" >/dev/null ||
+                { echo "::error::release $TAG already has files; the release stays as it is"; exit 1; }
+              method=PATCH url=$url/$(jq -er .id "$RUNNER_TEMP/release.json") ;;
             404) ;;
             *) echo "::error::release $TAG: HTTP $code"; exit 1 ;;
           esac

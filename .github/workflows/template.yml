@@ -41,6 +41,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # new-project.sh finds the placeholder by this sentence and puts the license text there.
+      - name: LICENSE placeholder
+        run: grep -q '^Placeholder. new-project.sh replaces' LICENSE
       # actionlint as release archive, pinned by checksum, like cosign and gitleaks.
       - name: actionlint
         env:
