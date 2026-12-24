@@ -4,6 +4,11 @@ Release sections are headed `## X.Y`, maintenance releases `## X.Y.Z` (Z >= 1).
 
 ## Unreleased
 
+- make shipped (scripts/shipped.sh), part of `make check` and of the CI job test: red when
+  the shipped bundle contains an npm package that is only in devDependencies.
+- Maintenance check: updates that Renovate lists under "Awaiting Schedule" are named as
+  not due, like those in the waiting time. The filled values are quoted: a value with a
+  blank or a bracket no longer breaks the script.
 - make guard (scripts/check-guard.sh), part of `make check` and of the CI job
   lint: stops a deleted test file, a newly skipped test and a linter silenced
   without a reason on the same line; warns when a check line leaves a test file.

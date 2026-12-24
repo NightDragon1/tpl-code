@@ -10,7 +10,7 @@
 # check is the gate before every commit (scripts/commit-gate.sh, make hooks).
 # It leaves out the acceptance tests, which stay red until their part is built,
 # and checks only that they are unchanged. Keep it under 2 minutes.
-.PHONY: build lint test test-all acceptance sums guard check hooks e2e audit audit-deps image image-all sbom stubs smoke upgrade scan
+.PHONY: build lint test test-all acceptance sums guard check shipped hooks e2e audit audit-deps image image-all sbom stubs smoke upgrade scan
 
 export MAINTENANCE
 TODO = @msg="$@: not configured"; if [ "$(MAINTENANCE)" = 1 ]; then echo "::error::$$msg"; exit 1; fi; echo "::warning::$$msg"
@@ -22,15 +22,25 @@ AUDIT =
 AUDIT_NA =
 export AUDIT AUDIT_NA
 
+# shipped: no npm package only for development in the shipped bundle. SHIPPED
+# prints the modules of the bundle (scripts/shipped.sh), or the reason in
+# SHIPPED_NA (e.g. no bundler).
+SHIPPED =
+SHIPPED_LOCK =
+SHIPPED_NA =
+export SHIPPED SHIPPED_LOCK SHIPPED_NA
+
 build:     ; $(TODO)   # go build ./... | npm run build
 lint:      ; $(TODO)   # golangci-lint run | ruff check .
 test:
 	@bash scripts/commit-gate-test.sh
 	@bash scripts/check-guard-test.sh
+	@bash scripts/shipped-test.sh
 	$(TODO)   # go test -race $(PKGS)
 test-all:  ; $(TODO)   # go test -race ./...
 e2e:       ; $(TODO)   # npx playwright test
 audit:     ; @scripts/audit.sh
+shipped:   ; @scripts/shipped.sh
 image:     ; $(TODO)   # docker build -t __PROJEKT__:test .
 smoke:     ; $(TODO)   # start __PROJEKT__:test and wait until it is healthy
 upgrade:   ; $(TODO)   # start the last final release with data, move to __PROJEKT__:test, check the data
@@ -42,5 +52,5 @@ acceptance: sums
 	$(TODO)   # <acceptance tests>
 sums:      ; @if [ -s acceptance/SHA256SUMS ]; then sha256sum --quiet -c acceptance/SHA256SUMS; fi
 guard:     ; @bash scripts/check-guard.sh
-check:     build lint test sums guard
+check:     build lint test shipped sums guard
 hooks:     ; @bash scripts/commit-gate.sh install

@@ -135,6 +135,8 @@ jobs:
       # <<< image-only
       - if: needs.changes.outputs.code == 'true'
         run: make test
+      - if: needs.changes.outputs.code == 'true'
+        run: make shipped
 
   acceptance:
     needs: changes

@@ -21,13 +21,13 @@ mode=$1
 fill_opts=()
 case $mode in
   local) forge=forgejo; image=dockerreg.services.shgnet:11001/example/demo-app ;;
-  local-no-image) forge=forgejo; image=dockerreg.services.shgnet:11001/example/demo-app; fill_opts=(--no-image) ;;
+  local-no-image) forge=forgejo; image=none; fill_opts=(--no-image) ;;   # as new-project.sh
   github) forge=github; image=docker.io/example/demo-app ;;
   *) die "mode must be local, local-no-image or github" ;;
 esac
 # No git setting of the caller reaches the copy.
 while IFS= read -r v; do unset "$v"; done < <(env | awk -F= '/^GIT_/ { print $1 }')
-unset MAINTENANCE AUDIT AUDIT_NA
+unset MAINTENANCE AUDIT AUDIT_NA SHIPPED SHIPPED_LOCK SHIPPED_NA
 root=$(cd "$(dirname "$0")/.." && pwd)
 command -v actionlint >/dev/null || die "actionlint is missing"
 if [ "$mode" = local-no-image ]; then command -v shellcheck >/dev/null || die "shellcheck is missing"; fi
@@ -117,6 +117,16 @@ for noimage in false true; do
 done
 [ "$(tr '\n' ' ' <"$tmp/m.false")" = 'a b d f # image-only-not ' ] || die "drop_markers with an image: $(cat "$tmp/m.false")"
 [ "$(tr '\n' ' ' <"$tmp/m.true")" = 'a c e f # image-only-not ' ] || die "drop_markers without an image: $(cat "$tmp/m.true")"
+echo "== maintenance-check.sh takes any fill value ($mode)"
+# The placeholders stand in quotes: a value with blanks and brackets is no syntax error.
+for value in "$image" 'none (.image = none)'; do
+  sed -e "s|__IMAGE__|$value|g" -e "s|__DOCKERHUB_NS__|$value|g" "$root/scripts/maintenance-check.sh" >"$tmp/values.sh"
+  bash -n "$tmp/values.sh" || die "maintenance-check.sh is no valid script with the value '$value'"
+  # shellcheck disable=SC2016 # expanded by the inner bash
+  out=$(env -i bash -euc 'source "$1"; echo "$hub_ns|$image"' _ <(grep -E '^(hub_ns|image)=' "$tmp/values.sh"))
+  [ "$out" = "$value|$value" ] || die "maintenance-check.sh reads '$out', want '$value' twice"
+done
+
 cp -a "$root/." "$tmp/p"
 cd "$tmp/p"
 git add -A   # the copy as it would be committed
@@ -124,6 +134,7 @@ cp "$root/scripts/template-fill.sh" "$tmp/template-fill.sh"
 PROJEKT=demo-app OWNER=Example OWNER_LC=example DOCKERHUB_NS=example JAHR=2026 SPDX=MIT IMAGE=$image \
   bash "$tmp/template-fill.sh" "${fill_opts[@]}" code "$forge" "$tmp/p"
 
+grep -qxF "image=\"$image\"" scripts/maintenance-check.sh || die "maintenance-check.sh: image is not \"$image\""
 for f in scripts/template-fill.sh scripts/template-check.sh .github/workflows/template.yml \
   .forgejo/workflows/template.yml; do
   [ ! -e "$f" ] || die "template-only file $f is still there"
@@ -232,7 +243,7 @@ fi
 echo "== make lint test acceptance ($mode)"
 make lint test acceptance
 echo "== make targets: not configured, not applicable ($mode)"
-targets=(build lint test test-all acceptance e2e audit image smoke upgrade)
+targets=(build lint test test-all acceptance e2e audit shipped image smoke upgrade)
 for t in "${targets[@]}"; do
   out=$(make -s "$t" 2>&1) || die "make $t: red without MAINTENANCE: $out"
   grep -q "::warning::$t: not configured" <<<"$out" || die "make $t: no warning: $out"
@@ -245,6 +256,7 @@ out=$(make -s -f Makefile -f "$tmp/na.mk" na MAINTENANCE=1) && [ "$out" = 'na: n
   die "not applicable: $out"
 if make -s -f Makefile -f "$tmp/na.mk" empty >/dev/null 2>&1; then die "not applicable without a reason passes"; fi
 out=$(make -s audit MAINTENANCE=1 AUDIT_NA='no dependencies') || die "audit, not applicable: $out"
+out=$(make -s shipped MAINTENANCE=1 SHIPPED_NA='no bundler') || die "shipped, not applicable: $out"
 out=$(CI=true make -s audit MAINTENANCE=1 AUDIT='echo CVE-1; false') || die "audit red on maintenance: $out"
 ! grep -q CVE-1 <<<"$out" || die "audit shows its list in the CI on maintenance: $out"
 out=$(CI='' GITHUB_ACTIONS='' make -s audit MAINTENANCE=1 AUDIT='echo CVE-1; false') || die "audit, local, red: $out"

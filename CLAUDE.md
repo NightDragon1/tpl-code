@@ -2,11 +2,13 @@
 <One sentence: what it is.> License: __SPDX__.
 
 ## Befehle
-make build | lint | test | guard | check | acceptance | e2e | audit | image | smoke | upgrade | scan
-make check: Build, Lint, Tests, Pruefsummen der Abnahmetests, Waechter; ohne die Abnahmetests selbst.
+make build | lint | test | shipped | guard | check | acceptance | e2e | audit | image | smoke | upgrade | scan
+make check: Build, Lint, Tests, shipped, Pruefsummen der Abnahmetests, Waechter; ohne die Abnahmetests selbst.
 Vor jedem Commit prueft ein Hook: gitleaks und make check; bei Rot kein Commit. make hooks
 richtet ihn ein (laeuft bei jedem Sitzungsstart). Nie umgehen. Roter Test zuerst: eigener
 Commit nur mit Testdateien und Trailer "Expected-Red: <ID>". Generierten Code mit stagen.
+make shipped: rot, wenn ein npm-Paket aus devDependencies im ausgelieferten Bundle steckt; es gehoert
+dann unter dependencies (SHIPPED im Makefile, ohne Bundler SHIPPED_NA mit Grund).
 
 ## Aufbau
 <5-10 Zeilen: Verzeichnisse und ihre Verantwortung, Kernmodule>
@@ -15,8 +17,6 @@ Commit nur mit Testdateien und Trailer "Expected-Red: <ID>". Generierten Code mi
 - Einfachste Form, die die Anforderung erfuellt. Keine unbestellten Funktionen.
 - Sicherheitsentscheidungen nur ueber die Kernmodule: <Liste>.
 - Jede neue Quelldatei mit SPDX-Header.
-- npm: Pakete, die ins ausgelieferte Artefakt gelangen, stehen unter dependencies, auch wenn ein Bundler
-  sie einbaut; sonst wertet der Maintenance-Check ihre Luecken als nicht faellig.
 - PR-Titel: type(scope): what, <= 128 Zeichen, Kern in den ersten 50, ohne IDs;
   IDs in die erste Zeile des PR-Texts.
 - Tests entfernen GIT_* vor jedem git-Aufruf und schreiben nie in die git-Config.
