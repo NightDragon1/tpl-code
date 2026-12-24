@@ -15,6 +15,8 @@ Commit nur mit Testdateien und Trailer "Expected-Red: <ID>". Generierten Code mi
 - Einfachste Form, die die Anforderung erfuellt. Keine unbestellten Funktionen.
 - Sicherheitsentscheidungen nur ueber die Kernmodule: <Liste>.
 - Jede neue Quelldatei mit SPDX-Header.
+- npm: Pakete, die ins ausgelieferte Artefakt gelangen, stehen unter dependencies, auch wenn ein Bundler
+  sie einbaut; sonst wertet der Maintenance-Check ihre Luecken als nicht faellig.
 - PR-Titel: type(scope): what, <= 128 Zeichen, Kern in den ersten 50, ohne IDs;
   IDs in die erste Zeile des PR-Texts.
 - Tests entfernen GIT_* vor jedem git-Aufruf und schreiben nie in die git-Config.
