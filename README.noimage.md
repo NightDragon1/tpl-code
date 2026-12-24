@@ -71,7 +71,8 @@ packs the tag with `git archive` (prefix `__PROJEKT__-<tag>/`), writes `SHA256SU
 signs it with the owner's cosign key without a transparency log, verifies the signature
 with `cosign.pub` in the same run and creates the Forgejo release with the three files.
 There is no image, no registry and no switch per project. Forgejo has no environment
-approval: the protected tags `v*` (owner and `claude-code`) are the gate.
+approval: the protected tags `v*` are the gate: a final tag only by the owner and
+`claude-mcp`, an RC tag also by `claude-code`.
 
 | Name | Kind | Purpose |
 |---|---|---|

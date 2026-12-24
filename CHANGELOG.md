@@ -4,6 +4,13 @@ Release sections are headed `## X.Y`, maintenance releases `## X.Y.Z` (Z >= 1).
 
 ## Unreleased
 
+- Deny rules for Claude Code (.claude/settings.json): `--no-verify` and `-n` of git
+  commit and the ways to delete or overwrite a remote branch, in every position and with
+  `git -C`; rm -rf outside the project, docker prune and rm; writing acceptance/SHA256SUMS.
+- make sums-add (scripts/sums-add.sh) lists new acceptance tests; the checksum of a changed
+  one is up to the reviewer.
+- Release (Forgejo): final tags belong to the owner and the reviewer, who may set one by
+  creating the release; the release run then fills that release in instead of failing.
 - make shipped (scripts/shipped.sh), part of `make check` and of the CI job test: red when
   the shipped bundle contains an npm package that is only in devDependencies.
 - Maintenance check: updates that Renovate lists under "Awaiting Schedule" are named as

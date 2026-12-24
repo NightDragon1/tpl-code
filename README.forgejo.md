@@ -130,7 +130,8 @@ both and only then sets the tags there; if anything fails before the copy, nothi
 reaches Docker Hub, and a failed signature there leaves no tag. Then it creates the
 Forgejo release with the SBOMs and last, for a final version, sets the Docker Hub
 description, so a failure there cannot stop the release. A manual start is a dry run without login, push or signature. Forgejo has no environment
-approval: the protected tags `v*` (owner and `claude-code`) are the gate.
+approval: the protected tags `v*` are the gate: a final tag only by the owner and
+`claude-mcp`, an RC tag also by `claude-code`.
 
 | Name | Kind | Purpose |
 |---|---|---|

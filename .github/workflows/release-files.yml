@@ -10,8 +10,8 @@
 # the same run; then the Forgejo release with archive, SHA256SUMS and signature.
 # No image, no registry, no Docker Hub; no switch per project.
 # Version rules: scripts/release-version.sh.
-# Forgejo has no environment approval: the protected tags v* (owner and
-# claude-code) are the gate. COSIGN_PRIVATE_KEY and COSIGN_PASSWORD are user secrets
+# Forgejo has no environment approval: the protected tags v* (final: owner and
+# claude-mcp, RC also claude-code) are the gate. COSIGN_PRIVATE_KEY and COSIGN_PASSWORD are user secrets
 # of the owner and hold for all repos; cosign.pub is the public key.
 # Platform switch: Forgejo only and only with the variable LOCAL_RELEASE 'true'.
 name: Release (files)
@@ -129,10 +129,17 @@ jobs:
           # shellcheck disable=SC2016 # backticks are Markdown
           printf '\n### Verify\n\ncosign 3.1.7 or newer:\n\n```sh\ncosign verify-blob --key cosign.pub --rekor-threshold=0 \\\n  --bundle SHA256SUMS.sigstore.json SHA256SUMS\nsha256sum -c SHA256SUMS\n```\n' >> notes.md
           auth=(-H "Authorization: token $TOKEN")
+          # A final tag may come from a release the reviewer has created: fill that one in.
+          method=POST url=$API/repos/$GITHUB_REPOSITORY/releases
+          code=$(curl -sS -o "$RUNNER_TEMP/release.json" -w '%{http_code}' "${auth[@]}" "$url/tags/$TAG")
+          case $code in
+            200) method=PATCH url=$url/$(jq -er .id "$RUNNER_TEMP/release.json") ;;
+            404) ;;
+            *) echo "::error::release $TAG: HTTP $code"; exit 1 ;;
+          esac
           id=$(jq -n --arg t "$TAG" --arg n "$VERSION" --rawfile b notes.md --argjson p "$PRERELEASE" \
               '{tag_name: $t, name: $n, body: $b, prerelease: $p}' |
-            curl -fsS -X POST "${auth[@]}" -H 'Content-Type: application/json' --data-binary @- \
-              "$API/repos/$GITHUB_REPOSITORY/releases" | jq -r .id)
+            curl -fsS -X "$method" "${auth[@]}" -H 'Content-Type: application/json' --data-binary @- "$url" | jq -r .id)
           for f in dist/*; do
             n=$(basename "$f")
             curl -fsS -X POST "${auth[@]}" -F "attachment=@$f" \

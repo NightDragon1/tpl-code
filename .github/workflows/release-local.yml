@@ -18,8 +18,8 @@
 # DOCKERHUB_DESCRIBE_TOKEN the step checks the texts and skips with a warning.
 # Manual start: dry run, builds both platforms without login, push or signature.
 # Version rules and image tags: scripts/release-version.sh.
-# Forgejo has no environment approval: the protected tags v* (owner and
-# claude-code) are the gate. Secrets REGISTRY_*, COSIGN_* and DOCKERHUB_* are user
+# Forgejo has no environment approval: the protected tags v* (final: owner and
+# claude-mcp, RC also claude-code) are the gate. Secrets REGISTRY_*, COSIGN_* and DOCKERHUB_* are user
 # secrets of the owner and hold for all repos; cosign.pub is the public key.
 # Platform switch: Forgejo only and only with the variable LOCAL_RELEASE 'true'.
 name: Release (local)
@@ -328,10 +328,17 @@ jobs:
           # shellcheck disable=SC2016 # backticks are Markdown
           if [ "$HUB_ON" = true ]; then printf 'Docker Hub (signature in the public Rekor log): `cosign verify --key cosign.pub %s:%s`\n' "$HUB" "$VERSION" >> notes.md; fi
           auth=(-H "Authorization: token $TOKEN")
+          # A final tag may come from a release the reviewer has created: fill that one in.
+          method=POST url=$API/repos/$GITHUB_REPOSITORY/releases
+          code=$(curl -sS -o "$RUNNER_TEMP/release.json" -w '%{http_code}' "${auth[@]}" "$url/tags/$TAG")
+          case $code in
+            200) method=PATCH url=$url/$(jq -er .id "$RUNNER_TEMP/release.json") ;;
+            404) ;;
+            *) echo "::error::release $TAG: HTTP $code"; exit 1 ;;
+          esac
           id=$(jq -n --arg t "$TAG" --arg n "$VERSION" --rawfile b notes.md --argjson p "$PRERELEASE" \
               '{tag_name: $t, name: $n, body: $b, prerelease: $p}' |
-            curl -fsS -X POST "${auth[@]}" -H 'Content-Type: application/json' --data-binary @- \
-              "$API/repos/$GITHUB_REPOSITORY/releases" | jq -r .id)
+            curl -fsS -X "$method" "${auth[@]}" -H 'Content-Type: application/json' --data-binary @- "$url" | jq -r .id)
           for f in "$NAME"-*.spdx.json; do
             curl -fsS -X POST "${auth[@]}" -F "attachment=@$f" \
               "$API/repos/$GITHUB_REPOSITORY/releases/$id/assets?name=$f" >/dev/null
