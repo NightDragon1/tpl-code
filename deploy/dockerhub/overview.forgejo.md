@@ -14,7 +14,7 @@ Image: `docker.io/__DOCKERHUB_NS__/__PROJEKT__`.
 |---|---|
 | `{version}` | exactly this release, never moves |
 | `{series}` | the newest release of this series, with its fixes |
-| `1.x` | the newest release of version 1 |
+| `1.x` or `1` | the newest release of version 1 |
 | `latest` | the newest release of all; it also moves to a new major version, so better use `1.x` |
 
 Versions 0.x and release candidates have only their exact tag. Only the two newest version

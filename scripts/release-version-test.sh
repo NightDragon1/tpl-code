@@ -55,9 +55,9 @@ echo "== image tags"
 releases v1.4
 tags v0.9 '0.9'
 tags v1.4-rc1 '1.4-rc1'
-tags v1.4 '1.4 1.4.x 1.x latest'
-tags v1.4.1 '1.4.1 1.4.x 1.x latest'
-tags v1.5 '1.5 1.5.x 1.x latest'
+tags v1.4 '1.4 1.4.x 1.x 1 latest'
+tags v1.4.1 '1.4.1 1.4.x 1.x 1 latest'
+tags v1.5 '1.5 1.5.x 1.x 1 latest'
 expect v1.4-rc1 0 'newest=false'
 expect v1.5 0 'newest=true'
 releases v0.3
@@ -69,17 +69,17 @@ tags v1.4.1 '1.4.1 1.4.x'
 expect v1.4.1 0 'newest=false'
 releases v1.4 v1.4.1 v1.5 v1.5.1
 tags v1.4.2 '1.4.2 1.4.x'
-tags v1.5.1 '1.5.1 1.5.x 1.x latest'
-# Across a major version: 1.x stays with the highest 1, latest with 2.0.
+tags v1.5.1 '1.5.1 1.5.x 1.x 1 latest'
+# Across a major version: 1.x and 1 stay with the highest 1, latest with 2.0.
 releases v1.4 v1.5 v2.0
-tags v1.5.1 '1.5.1 1.5.x 1.x'
-tags v2.0 '2.0 2.0.x 2.x latest'
+tags v1.5.1 '1.5.1 1.5.x 1.x 1'
+tags v2.0 '2.0 2.0.x 2.x 2 latest'
 # Numbers, not text: 1.40 is no 1.4, and 1.4.10 is above 1.4.9.
 releases v1.4 v1.40
 tags v1.4.1 '1.4.1 1.4.x'
-tags v1.40 '1.40 1.40.x 1.x latest'
+tags v1.40 '1.40 1.40.x 1.x 1 latest'
 releases v1.4 v1.4.8 v1.4.9
-tags v1.4.10 '1.4.10 1.4.x 1.x latest'
+tags v1.4.10 '1.4.10 1.4.x 1.x 1 latest'
 # A final version built again after a higher one takes no moving tag back.
 releases v1.4 v1.4.1 v1.5
 tags v1.4 '1.4'
@@ -104,6 +104,6 @@ releases v0.3 v0.4-rc1
 expect v0.3.1 0 'prerelease=true'
 tags v0.3.1 '0.3.1'
 releases v1.4 v1.5
-tags v1.5.1 '1.5.1 1.5.x 1.x latest'
+tags v1.5.1 '1.5.1 1.5.x 1.x 1 latest'
 
 [ "$fails" = 0 ] || { echo "$fails failed"; exit 1; }

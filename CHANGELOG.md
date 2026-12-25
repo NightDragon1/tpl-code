@@ -8,6 +8,8 @@ Release sections are headed `## X.Y`, maintenance releases `## X.Y.Z` (Z >= 1).
   `X.x` and the new image tag `latest` stay on the highest release, only `X.Y.x` moves with
   the older series; so do the latest mark on GitHub, the Docker Hub text and the closing of
   the maintenance issue. scripts/image-tags.sh checks every moving tag after each release.
+- Release: the short image tag X (such as `1`) moves together with `X.x`, only without a
+  higher final release in X. scripts/image-tags.sh checks it too.
 - Maintenance check: vulnerabilities every night in both releases, a comment to the owner
   for a new critical one. New workflow Weekly (weekly.yml, Friday afternoon): releases still
   readable, signed and starting, secrets in the history, logins, end of support
@@ -67,8 +69,8 @@ Release sections are headed `## X.Y`, maintenance releases `## X.Y.Z` (Z >= 1).
 - Release: maintenance releases X.Y.Z from a branch `maint/X.Y.Z` (CI runs on
   pushes to it). The run stops before the build without the predecessor or with a
   higher final release.
-- Release: the image tag X is gone; new moving tags X.Y.x and X.x, the version
-  tag itself is never moved.
+- Release: new moving tags X.Y.x and X.x beside the image tag X, the version tag
+  itself is never moved.
 - Release (GitHub): the image description is set as the last step of publish, with
   one approval; a failure there is a warning.
 - Gate before every commit: `make hooks` installs a pre-commit hook (gitleaks on

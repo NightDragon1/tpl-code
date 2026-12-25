@@ -37,7 +37,7 @@ Which tag to use:
 |---|---|
 | `<X.Y>` or `<X.Y.Z>` | exactly this release, never moves |
 | `<X.Y>.x` | the newest release of this series, with its fixes |
-| `1.x` | the newest release of version 1 |
+| `1.x` or `1` | the newest release of version 1 |
 | `latest` | the newest release of all; it also moves to a new major version, so better use `1.x` |
 
 Versions 0.x and release candidates have only their exact tag.

@@ -6,8 +6,8 @@
 # Versions: X.Y, X.Y-rcN and the maintenance release X.Y.Z (Z >= 1).
 # Prints version=, rc=, prerelease= (RC or 0.x), newest= (no higher final release)
 # and image_tags=: the version itself, which is never moved, and for a final version
-# from 1.0 on the moving tags: X.Y.x always, X.x only without a higher final release
-# in X, latest only without a higher one at all. So 1.4.1 after 1.5 moves 1.4.x alone.
+# from 1.0 on the moving tags: X.Y.x always, X.x and X only without a higher final
+# release in X, latest only without a higher one at all. So 1.4.1 after 1.5 moves 1.4.x alone.
 # A final version needs its section in CHANGELOG.md. X.Y.Z also needs its predecessor
 # (X.Y or X.Y.Z-1), no higher release in X.Y, and X.Y must be one of the two newest
 # series: older ones get no maintenance. Releases are the v* tags of the work tree:
@@ -34,7 +34,7 @@ newest=false
 if [ "$rc" = false ] && [ "$(highest '')" = "$ver" ]; then newest=true; fi
 if [ "$pre" = false ]; then
   if [ "$(highest "$major\\.$minor(\\.|\$)")" = "$ver" ]; then tags="$tags $major.$minor.x"; fi
-  if [ "$(highest "$major\\.")" = "$ver" ]; then tags="$tags $major.x"; fi
+  if [ "$(highest "$major\\.")" = "$ver" ]; then tags="$tags $major.x $major"; fi
   if [ "$newest" = true ]; then tags="$tags latest"; fi
 fi
 if [[ "$ver" =~ ^([0-9]+\.[0-9]+)\.([0-9]+)$ ]]; then
