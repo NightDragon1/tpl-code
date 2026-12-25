@@ -20,6 +20,8 @@ Release sections are headed `## X.Y`, maintenance releases `## X.Y.Z` (Z >= 1).
   release candidates of versions that are final and, with `delete`, removes their releases
   and images (ghcr.io, Docker Hub) with their signatures. On ghcr.io orphans go too, parts
   that no tagged image needs. Git tags and the images in the local registry stay.
+  A 404 while deleting counts as deleted only if the entry is gone: GitHub also answers
+  404 when the right to delete is missing (role Admin on the package).
 - CI: a push to main that touches documentation only ends early, like a pull request, if
   the commit before is green. Every push to main has its own concurrency group. A file
   moved from the code into the documentation counts as code.
