@@ -328,7 +328,7 @@ jobs:
           # shellcheck disable=SC2016 # backticks are Markdown
           if [ "$HUB_ON" = true ]; then printf 'Docker Hub (signature in the public Rekor log): `cosign verify --key cosign.pub %s:%s`\n' "$HUB" "$VERSION" >> notes.md; fi
           auth=(-H "Authorization: token $TOKEN")
-          # A final tag may come from a release the reviewer has created: fill that one in.
+          # A final tag may come from a release the supervisor has created: fill that one in.
           method=POST url=$API/repos/$GITHUB_REPOSITORY/releases
           code=$(curl -sS -o "$RUNNER_TEMP/release.json" -w '%{http_code}' "${auth[@]}" "$url/tags/$TAG")
           case $code in

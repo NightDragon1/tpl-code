@@ -30,7 +30,7 @@ want+=' other/c-test.sh'
 check named-file 0 'added: other/c-test.sh' other/c-test.sh
 check missing-file 1 'no file other/d-test.sh' other/d-test.sh
 echo changed >acceptance/a_test.go; echo d >acceptance/d_test.go
-check changed-test 1 'up to the reviewer'
+check changed-test 1 'up to the supervisor'
 echo a >acceptance/a_test.go; rm other/c-test.sh
-check removed-test 1 'up to the reviewer'
+check removed-test 1 'up to the supervisor'
 [ "$fails" = 0 ] || { echo "$fails failed"; exit 1; }

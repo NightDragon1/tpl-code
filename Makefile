@@ -53,7 +53,7 @@ stubs:     ; @echo "stubs: not configured yet"   # test that lists open 501 stub
 acceptance: sums
 	$(TODO)   # <acceptance tests>
 sums:      ; @if [ -s acceptance/SHA256SUMS ]; then sha256sum --quiet -c acceptance/SHA256SUMS; fi
-# New acceptance tests only: a changed one stays red until the reviewer confirms it.
+# New acceptance tests only: a changed one stays red until the supervisor confirms it.
 sums-add:  ; @bash scripts/sums-add.sh $(FILES)
 guard:     ; @bash scripts/check-guard.sh
 check:     build lint test shipped sums guard

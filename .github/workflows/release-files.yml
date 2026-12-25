@@ -129,7 +129,7 @@ jobs:
           # shellcheck disable=SC2016 # backticks are Markdown
           printf '\n### Verify\n\ncosign 3.1.7 or newer:\n\n```sh\ncosign verify-blob --key cosign.pub --rekor-threshold=0 \\\n  --bundle SHA256SUMS.sigstore.json SHA256SUMS\nsha256sum -c SHA256SUMS\n```\n' >> notes.md
           auth=(-H "Authorization: token $TOKEN")
-          # A final tag may come from a release the reviewer has created: fill that one in.
+          # A final tag may come from a release the supervisor has created: fill that one in.
           method=POST url=$API/repos/$GITHUB_REPOSITORY/releases
           code=$(curl -sS -o "$RUNNER_TEMP/release.json" -w '%{http_code}' "${auth[@]}" "$url/tags/$TAG")
           case $code in

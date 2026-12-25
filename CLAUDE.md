@@ -8,7 +8,7 @@ Vor jedem Commit prueft ein Hook: gitleaks und make check; bei Rot kein Commit. 
 richtet ihn ein (laeuft bei jedem Sitzungsstart). Nie umgehen. Roter Test zuerst: eigener
 Commit nur mit Testdateien und Trailer "Expected-Red: <ID>". Generierten Code mit stagen.
 make sums-add: traegt neue Abnahmetests in acceptance/SHA256SUMS ein. Die Datei ist fuer Edit und Shell
-gesperrt; ein geaenderter Abnahmetest bleibt rot, bis der Pruefer die Aenderung freigibt.
+gesperrt; ein geaenderter Abnahmetest bleibt rot, bis der Supervisor die Aenderung freigibt.
 make shipped: rot, wenn ein npm-Paket aus devDependencies im ausgelieferten Bundle steckt; es gehoert
 dann unter dependencies (SHIPPED im Makefile, ohne Bundler SHIPPED_NA mit Grund).
 
