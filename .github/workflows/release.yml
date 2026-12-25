@@ -42,6 +42,7 @@ jobs:
       tags: ${{ steps.v.outputs.tags }}
       rc: ${{ steps.v.outputs.rc }}
       prerelease: ${{ steps.v.outputs.prerelease }}
+      newest: ${{ steps.v.outputs.newest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -61,7 +62,7 @@ jobs:
           tags=
           for t in $(get image_tags); do tags="${tags:+$tags,}$ghcr:$t,$hub:$t"; done
           { echo "version=$ver"; echo "ghcr=$ghcr"; echo "hub=$hub"; echo "tags=$tags"
-            echo "rc=$rc"; echo "prerelease=$pre"; } | tee -a "$GITHUB_OUTPUT"
+            echo "rc=$rc"; echo "prerelease=$pre"; echo "newest=$(get newest)"; } | tee -a "$GITHUB_OUTPUT"
 
   dry-run:
     if: github.event_name == 'workflow_dispatch' && github.server_url == 'https://github.com'
@@ -200,11 +201,12 @@ jobs:
           name: sbom
           path: ${{ github.event.repository.name }}-*.spdx.json
       # Last, after the tags (the first push creates the Docker Hub repository).
-      # Final versions only; a failure is a warning, so verify and release still run.
+      # Only for the newest final version, not for a maintenance release of the series
+      # before; a failure is a warning, so verify and release still run.
       # Own token with Read, Write, Delete (DOCKERHUB_TOKEN, Read & Write, only
       # pushes); without it the script checks the texts and skips with a warning.
       - name: Docker Hub description
-        if: needs.version.outputs.rc != 'true'
+        if: needs.version.outputs.newest == 'true'
         env:
           VERSION: ${{ needs.version.outputs.version }}
           HUB: ${{ needs.version.outputs.hub }}
@@ -223,6 +225,10 @@ jobs:
       contents: read
       packages: read                     # ghcr.io is still private at the first release
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0                 # all tags, for image-tags.sh
       - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -243,11 +249,8 @@ jobs:
               --certificate-oidc-issuer https://token.actions.githubusercontent.com >/dev/null
             echo "signed: $ref"
           done
-          for repo in "$GHCR" "$HUB"; do
-            if docker buildx imagetools inspect "$repo:latest" >/dev/null 2>&1; then
-              echo "::error::$repo:latest exists"; exit 1
-            fi
-          done
+          # Every moving tag, also those this release must not move.
+          bash scripts/image-tags.sh "$GHCR" "$HUB"
 
   release:
     if: github.server_url == 'https://github.com'
@@ -270,6 +273,7 @@ jobs:
           TAG: ${{ github.ref_name }}
           VERSION: ${{ needs.version.outputs.version }}
           PRERELEASE: ${{ needs.version.outputs.prerelease }}
+          NEWEST: ${{ needs.version.outputs.newest }}
           GHCR: ${{ needs.version.outputs.ghcr }}
           HUB: ${{ needs.version.outputs.hub }}
         run: |
@@ -281,10 +285,11 @@ jobs:
           fi
           # shellcheck disable=SC2016 # backticks are Markdown
           printf '\n### Images\n\n- `%s:%s`\n- `%s:%s`\n' "$GHCR" "$VERSION" "$HUB" "$VERSION" >> notes.md
-          flag=--latest; [ "$PRERELEASE" = true ] && flag=--prerelease
+          flag=--latest=$NEWEST # GitHub would mark 1.4.1 after 1.5 as the latest release
+          if [ "$PRERELEASE" = true ]; then flag=--prerelease; fi
           gh release create "$TAG" sbom/*.spdx.json --verify-tag --title "$VERSION" --notes-file notes.md "$flag"
       - name: Close the maintenance issue
-        if: needs.version.outputs.rc != 'true'
+        if: needs.version.outputs.newest == 'true'
         env:
           TOKEN: ${{ github.token }}
           VERSION: ${{ needs.version.outputs.version }}

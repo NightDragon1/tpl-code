@@ -34,6 +34,7 @@ jobs:
       version: ${{ steps.v.outputs.version }}
       rc: ${{ steps.v.outputs.rc }}
       prerelease: ${{ steps.v.outputs.prerelease }}
+      newest: ${{ steps.v.outputs.newest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -48,7 +49,7 @@ jobs:
           get() { sed -n "s/^$1=//p" <<<"$out"; }
           ver=$(get version) rc=$(get rc) pre=$(get prerelease)
           grep -q 'BEGIN PUBLIC KEY' cosign.pub || { echo "::error::cosign.pub is no public key"; exit 1; }
-          { echo "version=$ver"; echo "rc=$rc"; echo "prerelease=$pre"; } | tee -a "$GITHUB_OUTPUT"
+          { echo "version=$ver"; echo "rc=$rc"; echo "prerelease=$pre"; echo "newest=$(get newest)"; } | tee -a "$GITHUB_OUTPUT"
 
   # ref_type, not event_name: Forgejo adds this condition to every job of the
   # called workflow, where github.event_name is workflow_call.
@@ -152,7 +153,7 @@ jobs:
           done
           echo "release $TAG: $id ($SERVER/$GITHUB_REPOSITORY/releases/tag/$TAG)"
       - name: Close the maintenance issue
-        if: needs.version.outputs.rc != 'true'
+        if: needs.version.outputs.newest == 'true'
         env:
           TOKEN: ${{ github.token }}
           VERSION: ${{ needs.version.outputs.version }}

@@ -48,9 +48,8 @@ jobs:
       # <<< image-only
       - run: make ${{ matrix.target }}
 
-  # What is due for the last final release; keeps one issue with the job token
-  # (scripts/maintenance-check.sh). On GitHub the job writes issues and only
-  # reads pull requests and workflow runs, also of a private repository.
+  # Vulnerabilities in the two maintained releases; keeps one issue with the job token
+  # (scripts/maintenance-check.sh). Everything else is checked on Fridays: weekly.yml.
   maintenance:
     if: github.server_url != 'https://github.com' || vars.CI_ON_GITHUB == 'true'
     runs-on: ubuntu-26.04
@@ -58,15 +57,13 @@ jobs:
     permissions:
       contents: read
       issues: write
-      pull-requests: read
-      actions: read
     concurrency:
       group: maintenance-check
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0                 # the tag of the release
+          fetch-depth: 0                 # the tags of the releases
       # Grype as release archive, pinned by checksum, like gitleaks.
       - name: Grype
         env:
@@ -84,7 +81,7 @@ jobs:
           echo "$bin" >> "$GITHUB_PATH"
       - env:
           TOKEN: ${{ github.token }}
-        run: scripts/maintenance-check.sh --issue
+        run: scripts/maintenance-check.sh --daily
 
   # Cancels every run older than 60 minutes that still runs or waits. Runs of
   # .github/workflows/release.yml wait in the environment for the owner's

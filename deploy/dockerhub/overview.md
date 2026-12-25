@@ -16,9 +16,18 @@ __PROJEKT__ <part> – <what it does: the short description, at most 100 charact
 
 ![<Detailed alt text of the architecture>](https://raw.githubusercontent.com/__OWNER__/__PROJEKT__/main/assets/architecture.svg)
 
-Tags: the exact version such as `{version}` is fixed and never moves; `{series}` and `1.x` move
-to the newest final release of their series (not for 0.x and release candidates). `{series}`
-gets no more fixes after the next release. There is no `latest`.
+## Tags
+
+| Tag | Points to |
+|---|---|
+| `{version}` | exactly this release, never moves |
+| `{series}` | the newest release of this series, with its fixes |
+| `1.x` | the newest release of version 1 |
+| `latest` | the newest release of all; it also moves to a new major version, so better use `1.x` |
+
+Versions 0.x and release candidates have only their exact tag. Only the two newest version
+series are checked for vulnerabilities, so use the newest release; the series before it gets
+only fixes for high and critical ones.
 
 <!-- quick start of README.md -->
 

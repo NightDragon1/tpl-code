@@ -11,7 +11,11 @@ This project is run in spare time, so there are no fixed response times.
 You will get an answer, and credit if you wish.
 
 ## Supported versions
-Only the latest release receives security fixes.
+| Release | Vulnerabilities checked | Fixes |
+|---|---|---|
+| newest | every night | all |
+| newest of the version series before | every night | high and critical ones |
+| older | no | none: update to a newer release |
 
 ## Scope
 <In scope: code in this repository, e.g. ... Out of scope: ...>

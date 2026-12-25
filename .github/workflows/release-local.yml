@@ -56,6 +56,7 @@ jobs:
       hub_tags: ${{ steps.v.outputs.hub_tags }}
       rc: ${{ steps.v.outputs.rc }}
       prerelease: ${{ steps.v.outputs.prerelease }}
+      newest: ${{ steps.v.outputs.newest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -81,7 +82,7 @@ jobs:
           done
           { echo "version=$ver"; echo "reg=$reg"; echo "hub=$hub"; echo "hub_on=$HUB_ON"; echo "tags=$tags"
             echo "hub_tags=$hub_tags"
-            echo "rc=$rc"; echo "prerelease=$pre"; } | tee -a "$GITHUB_OUTPUT"
+            echo "rc=$rc"; echo "prerelease=$pre"; echo "newest=$(get newest)"; } | tee -a "$GITHUB_OUTPUT"
 
   # Builds with the default builder (docker driver) of the runner's dind: pushes
   # go through its dockerd, which trusts the local registry; a docker-container
@@ -133,6 +134,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0                 # all tags, for image-tags.sh
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -217,9 +219,8 @@ jobs:
               cosign verify-attestation --key cosign.pub --rekor-threshold=0 --type spdxjson "$REPO@$pd" >/dev/null
               echo "SBOM attested: $REPO@$pd"
             done
-          if docker buildx imagetools inspect "$REPO:latest" >/dev/null 2>&1; then
-            echo "::error::$REPO:latest exists"; exit 1
-          fi
+          # Every moving tag, also those this release must not move.
+          bash scripts/image-tags.sh "$REPO"
       # Docker Hub only from here on, after the local image is signed, attested and verified.
       - if: needs.version.outputs.hub_on == 'true'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -297,9 +298,8 @@ jobs:
             [ "$got" = "$DIGEST" ] || { echo "::error::$ref has digest $got, wanted $DIGEST"; exit 1; }
             echo "tagged: $ref"
           done
-          if docker buildx imagetools inspect "$REPO:latest" >/dev/null 2>&1; then
-            echo "::error::$REPO:latest exists"; exit 1
-          fi
+          # Every moving tag, also those this release must not move.
+          bash scripts/image-tags.sh "$REPO"
       - name: Forgejo release with the SBOMs
         id: release
         env:
@@ -351,10 +351,11 @@ jobs:
           echo "release $TAG: $id"
       # Last: after the Hub push (the first push creates the Docker Hub repository)
       # and after the Forgejo release, so a failure here cannot stop the release.
-      # Final versions only. Own token with Read, Write, Delete; without it the
+      # Only for the newest final version, not for a maintenance release of the series
+      # before. Own token with Read, Write, Delete; without it the
       # script checks the texts and skips Docker Hub with a warning.
       - name: Docker Hub description
-        if: needs.version.outputs.hub_on == 'true' && needs.version.outputs.rc != 'true'
+        if: needs.version.outputs.hub_on == 'true' && needs.version.outputs.newest == 'true'
         env:
           VERSION: ${{ needs.version.outputs.version }}
           HUB: ${{ needs.version.outputs.hub }}
@@ -363,7 +364,7 @@ jobs:
           DOCKERHUB_DESCRIBE_TOKEN: ${{ secrets.DOCKERHUB_DESCRIBE_TOKEN }}
         run: scripts/dockerhub-describe.sh "$VERSION"
       - name: Close the maintenance issue
-        if: ${{ !cancelled() && steps.release.outcome == 'success' && needs.version.outputs.rc != 'true' }}
+        if: ${{ !cancelled() && steps.release.outcome == 'success' && needs.version.outputs.newest == 'true' }}
         env:
           TOKEN: ${{ github.token }}
           VERSION: ${{ needs.version.outputs.version }}

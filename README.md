@@ -20,6 +20,10 @@
 Run it only <where it may run, e.g. in a LAN or behind a VPN>. <Who terminates TLS, e.g. a
 reverse proxy.> <What is never exposed, e.g. the Docker socket.>
 
+> Use the newest release. Only the two newest version series are checked for vulnerabilities:
+> the newest one gets every fix, the one before it only fixes for high and critical ones.
+> Older releases are not checked any more and get no fixes.
+
 ## Architecture
 
 ![<Detailed alt text: every part, what it talks to and over which protocol.>](assets/architecture.svg)
@@ -27,9 +31,16 @@ reverse proxy.> <What is never exposed, e.g. the Docker socket.>
 ## Quick start
 
 Images: `ghcr.io/__OWNER_LC__/__PROJEKT__` and `docker.io/__DOCKERHUB_NS__/__PROJEKT__`.
-Tags: the exact version such as `<X.Y>` or `<X.Y.Z>` is fixed and never moves; `<X.Y>.x` and
-`1.x` move to the newest final release of their series (not for 0.x and release candidates).
-`<X.Y>.x` gets no more fixes after the next release. There is no `latest`.
+Which tag to use:
+
+| Tag | Points to |
+|---|---|
+| `<X.Y>` or `<X.Y.Z>` | exactly this release, never moves |
+| `<X.Y>.x` | the newest release of this series, with its fixes |
+| `1.x` | the newest release of version 1 |
+| `latest` | the newest release of all; it also moves to a new major version, so better use `1.x` |
+
+Versions 0.x and release candidates have only their exact tag.
 
 ### A: docker run
 
@@ -125,12 +136,17 @@ not the runner's shared anonymous limit:
 
 ## Maintenance releases
 
-A maintenance release `X.Y.Z` brings only updates and security fixes to the latest final
-release: branch `maint/X.Y.Z` from its tag, section `## X.Y.Z` in the CHANGELOG, tag
+A maintenance release `X.Y.Z` brings only updates and security fixes to one of the two
+newest series, in the older one only fixes for high and critical vulnerabilities: branch
+`maint/X.Y.Z` from its tag, section `## X.Y.Z` in the CHANGELOG, tag
 `vX.Y.Z` without a release candidate, then a pull request back to `main` from a
-branch `backmerge/X.Y.Z`, so that its commit is checked once. The nightly run
-keeps the issue "Maintenance: updates due" while something is due, and a final release
-closes it. Major updates and digest updates (same version, new digest) alone are not due.
+branch `backmerge/X.Y.Z`, so that its commit is checked once. The issue
+"Maintenance: updates due" is open while something is due; the next release of the newest
+series closes it. The nightly run looks for vulnerabilities and names the owner in a comment
+when a critical one has a fix. Every Friday `weekly.yml` adds the rest: end of support of
+languages and base images, whether the releases still start and are signed, tags, secrets,
+logins and other updates. Those are due once the release is over 30 days old. Major updates
+and digest updates (same version, new digest) alone are not due.
 `scripts/maintenance-check.sh` shows the same locally, plus vulnerabilities without a fix.
 
 ## License

@@ -1,0 +1,123 @@
+# SPDX-FileCopyrightText: __JAHR__ __OWNER__
+# SPDX-License-Identifier: __SPDX__
+#
+# Every Friday afternoon, so that the result is there on Saturday morning also when GitHub
+# starts the run hours late (Renovate runs early on Friday, renovate.json). The nightly run
+# looks for vulnerabilities only. The last job, the maintenance check, waits for the
+# others and puts everything into the issue "Maintenance: updates due".
+# Platform switch as nightly.yml: on Forgejo, or on GitHub with CI_ON_GITHUB.
+name: Weekly
+run-name: >-
+  ${{ github.event_name == 'schedule' && format('[Weekly, Run {0}] - Releases, secrets, logins, maintenance check', github.run_number)
+  || '[Weekly, manual] - Releases, secrets, logins, maintenance check' }}
+on:
+  schedule:
+    - cron: '17 13 * * 5'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  # The two maintained releases: readable, signed, right tags, the image starts.
+  releases:
+    if: github.server_url != 'https://github.com' || vars.CI_ON_GITHUB == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0                 # all tags
+      # cosign as release binary, pinned by checksum, as in the release workflow on Forgejo.
+      - name: cosign
+        env:
+          # renovate: datasource=github-release-attachments depName=sigstore/cosign
+          VERSION: v3.1.7
+          SHA256: 51c91de4d1a42872db0067b48518175e8cb08f6c1d53c21bdc8cb1c552f53afe
+        run: |
+          set -euo pipefail
+          bin=$RUNNER_TEMP/bin; mkdir -p "$bin"
+          curl -fsSL --retry 3 -o "$bin/cosign" \
+            "https://github.com/sigstore/cosign/releases/download/$VERSION/cosign-linux-amd64"
+          echo "$SHA256  $bin/cosign" | sha256sum --strict -c -
+          chmod +x "$bin/cosign"
+          echo "$bin" >> "$GITHUB_PATH"
+          "$bin/cosign" version
+      - env:
+          HUB_ON: ${{ vars.PUBLISH_FROM_FORGEJO == 'true' }}
+        run: bash scripts/release-check.sh
+
+  # The whole history; ci.yml scans only what is new. Findings never show the value.
+  secrets:
+    if: github.server_url != 'https://github.com' || vars.CI_ON_GITHUB == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0                 # the whole history
+      - name: gitleaks
+        env:
+          # renovate: datasource=github-release-attachments depName=gitleaks/gitleaks
+          VERSION: v8.30.1
+          SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          tgz=$RUNNER_TEMP/gitleaks.tar.gz
+          curl -fsSL --retry 3 -o "$tgz" \
+            "https://github.com/gitleaks/gitleaks/releases/download/$VERSION/gitleaks_${VERSION#v}_linux_x64.tar.gz"
+          echo "$SHA256  $tgz" | sha256sum --strict -c -
+          tar -xzf "$tgz" -C "$RUNNER_TEMP" gitleaks
+      - name: Secrets in the history
+        run: '"$RUNNER_TEMP/gitleaks" git --no-banner --redact --log-opts=HEAD .'
+      # On GitHub the release logins belong to the environment release and are not set here.
+      - name: Logins
+        if: ${{ !cancelled() }}
+        env:
+          DOCKERHUB_PULL_USERNAME: ${{ secrets.DOCKERHUB_PULL_USERNAME }}
+          DOCKERHUB_PULL_TOKEN: ${{ secrets.DOCKERHUB_PULL_TOKEN }}
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          DOCKERHUB_DESCRIBE_TOKEN: ${{ secrets.DOCKERHUB_DESCRIBE_TOKEN }}
+          REGISTRY: ${{ github.server_url != 'https://github.com' && 'dockerreg.services.shgnet:11001' || '' }}
+          REGISTRY_USER: ${{ secrets.REGISTRY_USER }}
+          REGISTRY_PASSWORD: ${{ secrets.REGISTRY_PASSWORD }}
+        run: bash scripts/access-check.sh
+
+  # Last, also when a job before failed: that goes into the issue.
+  maintenance:
+    if: always() && (github.server_url != 'https://github.com' || vars.CI_ON_GITHUB == 'true')
+    needs: [releases, secrets]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+      actions: read
+    concurrency:
+      group: maintenance-check
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0                 # the tags of the releases
+      # Grype as release archive, pinned by checksum, like gitleaks.
+      - name: Grype
+        env:
+          # renovate: datasource=github-release-attachments depName=anchore/grype
+          VERSION: v0.124.0
+          SHA256: eac3d7bfde660dcf286c32da3e470e1dd957fe5fe31bf4b32967587b35fb28fe
+        run: |
+          set -euo pipefail
+          bin=$RUNNER_TEMP/bin; mkdir -p "$bin"
+          tgz=$RUNNER_TEMP/grype.tar.gz
+          curl -fsSL --retry 3 -o "$tgz" \
+            "https://github.com/anchore/grype/releases/download/$VERSION/grype_${VERSION#v}_linux_amd64.tar.gz"
+          echo "$SHA256  $tgz" | sha256sum --strict -c -
+          tar -xzf "$tgz" -C "$bin" grype
+          echo "$bin" >> "$GITHUB_PATH"
+      - env:
+          TOKEN: ${{ github.token }}
+          CHECKS: releases=${{ needs.releases.result }} secrets-and-logins=${{ needs.secrets.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.server_url == 'https://github.com' && github.run_id || github.run_number }}
+        run: scripts/maintenance-check.sh --issue

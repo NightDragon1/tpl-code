@@ -7,6 +7,10 @@
 
 <2-3 sentences: what the scripts or the library do, for whom, where they run.>
 
+> Use the newest release. Only the two newest version series are checked for vulnerabilities:
+> the newest one gets every fix, the one before it only fixes for high and critical ones.
+> Older releases are not checked any more and get no fixes.
+
 ## Run a script
 
 Scripts run straight from this repository, pinned to a release tag:
@@ -81,12 +85,17 @@ approval: the protected tags `v*` are the gate: a final tag only by the owner an
 
 ## Maintenance releases
 
-A maintenance release `X.Y.Z` brings only updates and security fixes to the latest final
-release: branch `maint/X.Y.Z` from its tag, section `## X.Y.Z` in the CHANGELOG, tag
+A maintenance release `X.Y.Z` brings only updates and security fixes to one of the two
+newest series, in the older one only fixes for high and critical vulnerabilities: branch
+`maint/X.Y.Z` from its tag, section `## X.Y.Z` in the CHANGELOG, tag
 `vX.Y.Z` without a release candidate, then a pull request back to `main` from a
-branch `backmerge/X.Y.Z`, so that its commit is checked once. The nightly run
-keeps the issue "Maintenance: updates due" while something is due, and a final release
-closes it. Major updates and digest updates (same version, new digest) alone are not due.
+branch `backmerge/X.Y.Z`, so that its commit is checked once. The issue
+"Maintenance: updates due" is open while something is due; the next release of the newest
+series closes it. The nightly run looks for vulnerabilities and names the owner in a comment
+when a critical one has a fix. Every Friday `weekly.yml` adds the rest: end of support of
+languages and base images, whether the releases are signed, secrets, logins and
+other updates. Those are due once the release is over 30 days old. Major updates
+and digest updates (same version, new digest) alone are not due.
 `scripts/maintenance-check.sh` shows the same locally, plus vulnerabilities without a fix.
 
 ## License

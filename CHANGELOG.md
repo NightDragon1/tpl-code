@@ -4,10 +4,20 @@ Release sections are headed `## X.Y`, maintenance releases `## X.Y.Z` (Z >= 1).
 
 ## Unreleased
 
+- Two maintained series: maintenance releases for the newest series and the one before it.
+  `X.x` and the new image tag `latest` stay on the highest release, only `X.Y.x` moves with
+  the older series; so do the latest mark on GitHub, the Docker Hub text and the closing of
+  the maintenance issue. scripts/image-tags.sh checks every moving tag after each release.
+- Maintenance check: vulnerabilities every night in both releases, a comment to the owner
+  for a new critical one. New workflow Weekly (weekly.yml, Friday afternoon): releases still
+  readable, signed and starting, secrets in the history, logins, end of support
+  (endoflife.date), and all other updates, due once the release is over 30 days old.
+- Renovate runs every Friday instead of once a month.
+- README, SECURITY and the Docker Hub text explain the tags and the supported releases.
 - New workflow RC cleanup (rc-cleanup.yml, scripts/rc-cleanup.sh), manual only: lists the
   release candidates of versions that are final and, with `delete`, removes their releases
-  and images (ghcr.io, Docker Hub) with their signatures. Git tags and the images in the
-  local registry stay.
+  and images (ghcr.io, Docker Hub) with their signatures. On ghcr.io orphans go too, parts
+  that no tagged image needs. Git tags and the images in the local registry stay.
 - CI: a push to main that touches documentation only ends early, like a pull request, if
   the commit before is green. Every push to main has its own concurrency group. A file
   moved from the code into the documentation counts as code.

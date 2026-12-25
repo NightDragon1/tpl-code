@@ -139,7 +139,11 @@ jobs:
         run: scripts/maintenance-check-test.sh
       - if: needs.changes.outputs.code == 'true'
         run: bash scripts/rc-cleanup-test.sh
+      - if: needs.changes.outputs.code == 'true'
+        run: bash scripts/weekly-checks-test.sh
       # >>> image-only
+      - if: needs.changes.outputs.code == 'true'
+        run: bash scripts/image-tags-test.sh
       - if: needs.changes.outputs.code == 'true'
         run: scripts/dockerhub-describe-test.sh
       # <<< image-only

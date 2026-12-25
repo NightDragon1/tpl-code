@@ -4,12 +4,14 @@
 #
 # Version rules of the release workflows:  release-version.sh TAG
 # Versions: X.Y, X.Y-rcN and the maintenance release X.Y.Z (Z >= 1).
-# Prints version=, rc=, prerelease= (RC or 0.x) and image_tags=: the version
-# itself, which is never moved, and for a final version from 1.0 on the moving
-# tags X.Y.x and X.x. A final version needs its section in CHANGELOG.md.
-# X.Y.Z also needs its predecessor (X.Y or X.Y.Z-1) and no higher final
-# release, or the moving tags would go back to an older state. Releases are the
-# v* tags of the work tree: the checkout needs them all (fetch-depth: 0).
+# Prints version=, rc=, prerelease= (RC or 0.x), newest= (no higher final release)
+# and image_tags=: the version itself, which is never moved, and for a final version
+# from 1.0 on the moving tags: X.Y.x always, X.x only without a higher final release
+# in X, latest only without a higher one at all. So 1.4.1 after 1.5 moves 1.4.x alone.
+# A final version needs its section in CHANGELOG.md. X.Y.Z also needs its predecessor
+# (X.Y or X.Y.Z-1), no higher release in X.Y, and X.Y must be one of the two newest
+# series: older ones get no maintenance. Releases are the v* tags of the work tree:
+# the checkout needs them all (fetch-depth: 0).
 set -euo pipefail
 die() { echo "::error::$*" >&2; exit 1; }
 [ $# -eq 1 ] || die "usage: release-version.sh TAG"
@@ -22,16 +24,26 @@ tags=$ver
 if [ "$pre" = false ]; then
   grep -qxF "## $ver" CHANGELOG.md || die "no section '## $ver' in CHANGELOG.md"
   IFS=. read -r major minor _ <<<"$ver"
-  tags="$ver $major.$minor.x $major.x"
+fi
+# Final releases are X.Y and X.Y.Z, 0.x included; the own version counts too.
+releases=$(git tag -l 'v*')
+finals=$( { sed -nE 's/^v([0-9]+\.[0-9]+(\.[1-9][0-9]*)?)$/\1/p' <<<"$releases"; [ "$rc" = true ] || echo "$ver"; } |
+  sort -uV)
+highest() { grep -E "^$1" <<<"$finals" | tail -n 1; }
+newest=false
+if [ "$rc" = false ] && [ "$(highest '')" = "$ver" ]; then newest=true; fi
+if [ "$pre" = false ]; then
+  if [ "$(highest "$major\\.$minor(\\.|\$)")" = "$ver" ]; then tags="$tags $major.$minor.x"; fi
+  if [ "$(highest "$major\\.")" = "$ver" ]; then tags="$tags $major.x"; fi
+  if [ "$newest" = true ]; then tags="$tags latest"; fi
 fi
 if [[ "$ver" =~ ^([0-9]+\.[0-9]+)\.([0-9]+)$ ]]; then
   line=${BASH_REMATCH[1]} z=${BASH_REMATCH[2]}
   previous=$line; [ "$z" = 1 ] || previous=$line.$((z - 1))
-  releases=$(git tag -l 'v*')
   grep -qxF "v$previous" <<<"$releases" || die "$ver: the predecessor v$previous is missing"
-  # Final releases are X.Y and X.Y.Z, 0.x included.
-  newest=$( { sed -nE 's/^v([0-9]+\.[0-9]+(\.[1-9][0-9]*)?)$/\1/p' <<<"$releases"; echo "$ver"; } |
-    sort -V | tail -n 1)
-  [ "$newest" = "$ver" ] || die "$ver: the higher release v$newest exists"
+  top=$(highest "${line//./\\.}(\\.|\$)")
+  [ "$top" = "$ver" ] || die "$ver: the higher release v$top exists"
+  grep -qxF "$line" < <(grep -oE '^[0-9]+\.[0-9]+' <<<"$finals" | sort -uV | tail -n 2) ||
+    die "$ver: only the two newest series get maintenance releases"
 fi
-printf 'version=%s\nrc=%s\nprerelease=%s\nimage_tags=%s\n' "$ver" "$rc" "$pre" "$tags"
+printf 'version=%s\nrc=%s\nprerelease=%s\nnewest=%s\nimage_tags=%s\n' "$ver" "$rc" "$pre" "$newest" "$tags"

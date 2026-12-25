@@ -26,8 +26,8 @@
 #   --no-image (code and forgejo only, new-project.sh --local --no-image): a
 #             project of scripts or libraries without an image. No Dockerfile, no
 #             deploy/bastelpi, no release-local.yml, no Docker Hub texts
-#             (deploy/dockerhub, scripts/dockerhub-describe*.sh), no scripts/scan.sh; X.noimage.md
-#             becomes X.md; .image = none marks the project; release-files.yml
+#             (deploy/dockerhub, scripts/dockerhub-describe*.sh), no scripts/scan.sh and
+#             scripts/image-tags*.sh; X.noimage.md becomes X.md; .image = none marks the project; release-files.yml
 #             releases its files (archive, SHA256SUMS, signature).
 #             Without --no-image release-files.yml, .image and *.noimage.md go.
 #   markers   in every text file: a line ending in "# image-only" stays only
@@ -125,7 +125,8 @@ else
   sed -i '/^## Unreleased$/q' CHANGELOG.md
   if [ "$noimage" = true ]; then
     for f in Dockerfile deploy/bastelpi deploy/dockerhub scripts/dockerhub-describe.sh \
-      scripts/dockerhub-describe-test.sh scripts/scan.sh .github/workflows/release-local.yml; do gone "$f"; done
+      scripts/dockerhub-describe-test.sh scripts/scan.sh scripts/image-tags.sh scripts/image-tags-test.sh \
+      .github/workflows/release-local.yml; do gone "$f"; done
     printf 'none\n' >.image
   else
     gone .github/workflows/release-files.yml

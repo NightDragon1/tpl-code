@@ -145,9 +145,9 @@ done
 [ -z "$(git ls-files -- '*.forgejo.md' '*.noimage.md')" ] || die "*.forgejo.md or *.noimage.md left"
 if [ "$mode" = local-no-image ]; then
   [ ! -e .github/workflows ] || die ".github/workflows exists"
-  for f in ci nightly size release-files; do [ -f ".forgejo/workflows/$f.yml" ] || die ".forgejo/workflows/$f.yml missing"; done
+  for f in ci nightly weekly size release-files; do [ -f ".forgejo/workflows/$f.yml" ] || die ".forgejo/workflows/$f.yml missing"; done
   for f in release dockerhub-describe release-local; do [ ! -e ".forgejo/workflows/$f.yml" ] || die "$f.yml must go with --no-image"; done
-  for f in Dockerfile deploy/bastelpi deploy/dockerhub scripts/dockerhub-describe.sh scripts/dockerhub-describe-test.sh scripts/scan.sh; do
+  for f in Dockerfile deploy/bastelpi deploy/dockerhub scripts/dockerhub-describe.sh scripts/dockerhub-describe-test.sh scripts/scan.sh scripts/image-tags.sh; do
     [ ! -e "$f" ] || die "$f must go with --no-image"
   done
   [ "$(cat .image)" = none ] || die ".image is not none"
@@ -161,7 +161,7 @@ if [ "$mode" = local-no-image ]; then
   fi
   grep -q '^## Gestreamte Skripte' CLAUDE.md || die "CLAUDE.md: no rules for streamed scripts"
   grep -q 'raw/tag/<tag>/<path> | bash' README.md || die "README.md: no curl call of a script"
-  for f in ci nightly size release-files; do
+  for f in ci nightly weekly size release-files; do
     [ "$(grep -c '^$' ".forgejo/workflows/$f.yml")" = "$(grep -c '^$' "$root/.github/workflows/$f.yml")" ] ||
       die "blank lines lost in .forgejo/workflows/$f.yml"
   done
@@ -176,21 +176,21 @@ if [ "$mode" = local-no-image ]; then
   : # checked above
 elif [ "$mode" = local ]; then
   [ ! -e .github/workflows ] || die ".github/workflows exists"
-  for f in ci nightly size release-local; do [ -f ".forgejo/workflows/$f.yml" ] || die ".forgejo/workflows/$f.yml missing"; done
+  for f in ci nightly weekly size release-local; do [ -f ".forgejo/workflows/$f.yml" ] || die ".forgejo/workflows/$f.yml missing"; done
   for f in release dockerhub-describe; do [ ! -e ".forgejo/workflows/$f.yml" ] || die "$f.yml must go with --local"; done
   if grep -rn 'permissions:' .forgejo/workflows; then die "permissions: under .forgejo/workflows"; fi
   grep -qE '^    uses: \./\.forgejo/workflows/ci\.yml$' .forgejo/workflows/release-local.yml ||
     die "release-local.yml does not call ./.forgejo/workflows/ci.yml"
   grep -q 'dockerreg.services.shgnet:11001/example/demo-app' deploy/bastelpi/compose.yml || die "BastelPi image not set"
   # Only the permissions lines go: every blank line stays.
-  for f in ci nightly size release-local; do
+  for f in ci nightly weekly size release-local; do
     [ "$(grep -c '^$' ".forgejo/workflows/$f.yml")" = "$(grep -c '^$' "$root/.github/workflows/$f.yml")" ] ||
       die "blank lines lost in .forgejo/workflows/$f.yml"
   done
   workflows=(.forgejo/workflows/*.yml)
 else
   [ ! -e .forgejo/workflows ] || die ".forgejo/workflows exists with --github"
-  for f in ci nightly size release release-local dockerhub-describe; do
+  for f in ci nightly weekly size release release-local dockerhub-describe; do
     [ -f ".github/workflows/$f.yml" ] || die ".github/workflows/$f.yml missing"
   done
   grep -q 'docker.io/example/demo-app' deploy/bastelpi/compose.yml || die "BastelPi image not set"
@@ -269,8 +269,12 @@ echo "== scripts/release-version-test.sh ($mode)"
 scripts/release-version-test.sh
 echo "== scripts/maintenance-check-test.sh ($mode)"
 scripts/maintenance-check-test.sh
+echo "== scripts/weekly-checks-test.sh ($mode)"
+bash scripts/weekly-checks-test.sh
 if [ "$mode" != local-no-image ]; then
   echo "== scripts/dockerhub-describe-test.sh ($mode)"
   scripts/dockerhub-describe-test.sh
+  echo "== scripts/image-tags-test.sh ($mode)"
+  bash scripts/image-tags-test.sh
 fi
 echo "template check $mode: ok"
