@@ -4,6 +4,10 @@ Release sections are headed `## X.Y`, maintenance releases `## X.Y.Z` (Z >= 1).
 
 ## Unreleased
 
+- New workflow RC cleanup (rc-cleanup.yml, scripts/rc-cleanup.sh), manual only: lists the
+  release candidates of versions that are final and, with `delete`, removes their releases
+  and images (ghcr.io, Docker Hub) with their signatures. Git tags and the images in the
+  local registry stay.
 - CI: a push to main that touches documentation only ends early, like a pull request, if
   the commit before is green. Every push to main has its own concurrency group. A file
   moved from the code into the documentation counts as code.

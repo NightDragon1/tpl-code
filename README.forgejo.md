@@ -140,7 +140,7 @@ approval: the protected tags `v*` are the gate: a final tag only by the owner an
 | `REGISTRY_USER`, `REGISTRY_PASSWORD` | user secrets | login to the local registry |
 | `COSIGN_PRIVATE_KEY`, `COSIGN_PASSWORD` | user secrets | cosign key pair of the owner |
 | `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN` | user secrets | Docker Hub push, token with Read & Write, only with `PUBLISH_FROM_FORGEJO` |
-| `DOCKERHUB_DESCRIBE_TOKEN` | user secret | Docker Hub description, token with Read, Write, Delete; without it the step checks the texts and skips with a warning |
+| `DOCKERHUB_DESCRIBE_TOKEN` | user secret | Docker Hub description and deletion of old release candidates, token with Read, Write, Delete; without it the description step checks the texts and skips with a warning |
 | `DOCKERHUB_PULL_USERNAME`, `DOCKERHUB_PULL_TOKEN` | repository secrets | CI and nightly pull from Docker Hub signed in, against the account's limit; token only with "Public Repo Read-only"; without them the pulls stay anonymous |
 
 The release secrets are user secrets of the owner in Forgejo and hold for every repo;
@@ -174,6 +174,14 @@ closes it. Major updates and digest updates (same version, new digest) alone are
 `scripts/maintenance-check.sh` shows the same locally, plus vulnerabilities without a fix.
 The local registry allows anonymous pull, so the nightly run checks the published image
 there too.
+
+## Old release candidates
+
+`rc-cleanup.yml` (manual, from `main`) removes the release candidates `X.Y-rcN` once the
+release `X.Y` exists: the Forgejo release and, with `PUBLISH_FROM_FORGEJO`, the images with
+their signatures on Docker Hub. Without `delete` it only lists; only the owner and
+`claude-mcp` can delete. Deleted is final; never start it while a release runs. The git
+tags stay, and so do the images in the local registry: the owner deletes them by hand.
 
 ## License
 

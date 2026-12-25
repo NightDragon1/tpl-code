@@ -137,6 +137,8 @@ jobs:
         run: scripts/release-version-test.sh
       - if: needs.changes.outputs.code == 'true'
         run: scripts/maintenance-check-test.sh
+      - if: needs.changes.outputs.code == 'true'
+        run: bash scripts/rc-cleanup-test.sh
       # >>> image-only
       - if: needs.changes.outputs.code == 'true'
         run: scripts/dockerhub-describe-test.sh
