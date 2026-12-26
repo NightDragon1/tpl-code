@@ -4,6 +4,11 @@ Release sections are headed `## X.Y`, maintenance releases `## X.Y.Z` (Z >= 1).
 
 ## Unreleased
 
+- Maintenance release: the CHANGELOG section starts with why it exists ("Maintenance release for
+  X.Y: ..."); scripts/release-version.sh fails without it before the tag and warns in the
+  release run. The release run closes the maintenance issue also for the older series, closes
+  the issues named as `(fixes #12)`, each with a link to the release, and deletes the branch
+  `maint/X.Y.Z` if its head is the released commit.
 - Two maintained series: maintenance releases for the newest series and the one before it.
   `X.x` and the new image tag `latest` stay on the highest release, only `X.Y.x` moves with
   the older series; so do the latest mark on GitHub, the Docker Hub text and the closing of

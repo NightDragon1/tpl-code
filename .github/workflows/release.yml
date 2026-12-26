@@ -288,11 +288,12 @@ jobs:
           flag=--latest=$NEWEST # GitHub would mark 1.4.1 after 1.5 as the latest release
           if [ "$PRERELEASE" = true ]; then flag=--prerelease; fi
           gh release create "$TAG" sbom/*.spdx.json --verify-tag --title "$VERSION" --notes-file notes.md "$flag"
-      - name: Close the maintenance issue
-        if: needs.version.outputs.newest == 'true'
+      - name: Close the issues, delete the maintenance branch
+        if: needs.version.outputs.rc == 'false'
         env:
           TOKEN: ${{ github.token }}
           VERSION: ${{ needs.version.outputs.version }}
+          NEWEST: ${{ needs.version.outputs.newest }}
         run: |
           scripts/maintenance-check.sh close "$VERSION" ||
-            echo "::warning::maintenance issue not closed"
+            echo "::warning::issues or maintenance branch left, see above"

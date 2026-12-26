@@ -10,7 +10,10 @@
 # release in X, latest only without a higher one at all. So 1.4.1 after 1.5 moves 1.4.x alone.
 # A final version needs its section in CHANGELOG.md. X.Y.Z also needs its predecessor
 # (X.Y or X.Y.Z-1), no higher release in X.Y, and X.Y must be one of the two newest
-# series: older ones get no maintenance. Releases are the v* tags of the work tree:
+# series: older ones get no maintenance. From 1.0 on its CHANGELOG section starts with why it
+# exists: "Maintenance release for X.Y: ...", in the older series with "Please consider using
+# the latest release." Without it the script fails; in the run of a tag, which nobody can set
+# again, it only warns. Releases are the v* tags of the work tree:
 # the checkout needs them all (fetch-depth: 0).
 set -euo pipefail
 die() { echo "::error::$*" >&2; exit 1; }
@@ -45,5 +48,18 @@ if [[ "$ver" =~ ^([0-9]+\.[0-9]+)\.([0-9]+)$ ]]; then
   [ "$top" = "$ver" ] || die "$ver: the higher release v$top exists"
   grep -qxF "$line" < <(grep -oE '^[0-9]+\.[0-9]+' <<<"$finals" | sort -uV | tail -n 2) ||
     die "$ver: only the two newest series get maintenance releases"
+  if [ "$pre" = false ]; then
+    # The first paragraph of the section, on one line.
+    intro=$(awk -v h="## $ver" '$0 == h { f = 1; next } !f { next } /^#/ { exit } NF { p = p $0 " "; next } p { exit } END { print p }' CHANGELOG.md)
+    want=
+    [[ "$intro" == "Maintenance release for $line: "?* ]] || want="Maintenance release for $line: <reason>."
+    [ "$newest" = true ] || [[ "$intro" == *"Please consider using the latest release."* ]] ||
+      want="${want:+$want }Please consider using the latest release."
+    if [ -n "$want" ]; then
+      msg="CHANGELOG.md, section $ver: the first paragraph lacks '$want'"
+      [ "${GITHUB_REF_TYPE:-}" = tag ] || die "$msg"
+      echo "::warning::$msg" >&2
+    fi
+  fi
 fi
 printf 'version=%s\nrc=%s\nprerelease=%s\nnewest=%s\nimage_tags=%s\n' "$ver" "$rc" "$pre" "$newest" "$tags"

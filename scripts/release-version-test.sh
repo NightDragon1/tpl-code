@@ -14,7 +14,13 @@ cd "$tmp"
 git init -q .
 git -c user.name=test -c user.email=test@example.org -c commit.gpgsign=false \
   commit -q --allow-empty -m test
-printf '## %s\n' 0.3 0.3.1 1.3.1 1.4 1.4.1 1.4.2 1.4.3 1.4.10 1.5 1.5.1 1.40 2.0 >CHANGELOG.md
+unset GITHUB_REF_TYPE   # the CI of a release runs on a tag, where the script only warns
+# Every maintenance release from 1.0 on with its introduction, wrapped over two lines.
+for v in 0.3 0.3.1 1.3.1 1.4 1.4.1 1.4.2 1.4.3 1.4.10 1.5 1.5.1 1.40 2.0; do
+  printf '## %s\n\n' "$v"
+  case $v in 0.*) ;; *.*.*) printf 'Maintenance release for %s: outdated libraries.\nPlease consider using the latest release.\n\n' "${v%.*}" ;; esac
+  printf '### Changed\n- Something.\n\n'
+done >CHANGELOG.md
 fails=0
 
 # releases TAG...: exactly these tags exist.
@@ -105,5 +111,22 @@ expect v0.3.1 0 'prerelease=true'
 tags v0.3.1 '0.3.1'
 releases v1.4 v1.5
 tags v1.5.1 '1.5.1 1.5.x 1.x 1 latest'
+
+echo "== introduction of a maintenance release"
+section() { printf '## 1.4.1\n\n%s\n\n### Fixed\n- Maintenance release for 1.4: not here. Please consider using the latest release.\n' "$1" >CHANGELOG.md; }
+releases v1.4
+section 'Maintenance release for 1.4: security fixes.'
+expect v1.4.1 0 'newest=true'
+for bad in '' 'Security fixes.' 'Maintenance release for 1.4:' 'Maintenance release for 1.3: security fixes.'; do
+  section "$bad"
+  expect v1.4.1 1 "lacks 'Maintenance release for 1.4: <reason>.'"
+done
+GITHUB_REF_TYPE=tag expect v1.4.1 0 '::warning::CHANGELOG.md, section 1.4.1'
+GITHUB_REF_TYPE=tag tags v1.4.1 '1.4.1 1.4.x 1.x 1 latest'
+releases v1.4 v1.5
+section 'Maintenance release for 1.4: security fixes.'
+expect v1.4.1 1 "lacks 'Please consider using the latest release.'"
+section 'Maintenance release for 1.4: security fixes. Please consider using the latest release.'
+expect v1.4.1 0 'newest=false'
 
 [ "$fails" = 0 ] || { echo "$fails failed"; exit 1; }

@@ -363,11 +363,12 @@ jobs:
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
           DOCKERHUB_DESCRIBE_TOKEN: ${{ secrets.DOCKERHUB_DESCRIBE_TOKEN }}
         run: scripts/dockerhub-describe.sh "$VERSION"
-      - name: Close the maintenance issue
-        if: ${{ !cancelled() && steps.release.outcome == 'success' && needs.version.outputs.newest == 'true' }}
+      - name: Close the issues, delete the maintenance branch
+        if: ${{ !cancelled() && steps.release.outcome == 'success' && needs.version.outputs.rc == 'false' }}
         env:
           TOKEN: ${{ github.token }}
           VERSION: ${{ needs.version.outputs.version }}
+          NEWEST: ${{ needs.version.outputs.newest }}
         run: |
           scripts/maintenance-check.sh close "$VERSION" ||
-            echo "::warning::maintenance issue not closed"
+            echo "::warning::issues or maintenance branch left, see above"

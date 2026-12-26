@@ -152,11 +152,12 @@ jobs:
             echo "attached: $n"
           done
           echo "release $TAG: $id ($SERVER/$GITHUB_REPOSITORY/releases/tag/$TAG)"
-      - name: Close the maintenance issue
-        if: needs.version.outputs.newest == 'true'
+      - name: Close the issues, delete the maintenance branch
+        if: needs.version.outputs.rc == 'false'
         env:
           TOKEN: ${{ github.token }}
           VERSION: ${{ needs.version.outputs.version }}
+          NEWEST: ${{ needs.version.outputs.newest }}
         run: |
           scripts/maintenance-check.sh close "$VERSION" ||
-            echo "::warning::maintenance issue not closed"
+            echo "::warning::issues or maintenance branch left, see above"

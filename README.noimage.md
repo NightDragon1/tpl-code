@@ -87,11 +87,14 @@ approval: the protected tags `v*` are the gate: a final tag only by the owner an
 
 A maintenance release `X.Y.Z` brings only updates, security fixes and small bug fixes to one
 of the two newest series, in the older one only fixes for high and critical vulnerabilities: branch
-`maint/X.Y.Z` from its tag, section `## X.Y.Z` in the CHANGELOG, tag
-`vX.Y.Z` without a release candidate, then a pull request back to `main` from a
-branch `backmerge/X.Y.Z`, so that its commit is checked once. The issue
-"Maintenance: updates due" is open while something is due; the next release of the newest
-series closes it. The nightly run looks for vulnerabilities and names the owner in a comment
+`maint/X.Y.Z` from its tag, section `## X.Y.Z` in the CHANGELOG that starts with why the
+release exists ("Maintenance release for X.Y: ...", checked by
+`scripts/release-version.sh`), tag `vX.Y.Z` without a release candidate, then a pull request
+back to `main` from a branch `backmerge/X.Y.Z`, so that its commit is checked once. The issue
+"Maintenance: updates due" is open while something is due; the next release closes it with a link,
+one of the older series only if nothing of the weekly check is open. The release run also closes
+the issues that the CHANGELOG section names as `(fixes #12)` and deletes `maint/X.Y.Z`. The
+nightly run looks for vulnerabilities and names the owner in a comment
 when a critical one has a fix. Every Friday `weekly.yml` adds the rest: end of support of
 languages and base images, whether the releases are signed, secrets, logins and
 other updates. Those are due once the release is over 30 days old. Major updates
