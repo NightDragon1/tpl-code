@@ -136,8 +136,8 @@ not the runner's shared anonymous limit:
 
 ## Maintenance releases
 
-A maintenance release `X.Y.Z` brings only updates and security fixes to one of the two
-newest series, in the older one only fixes for high and critical vulnerabilities: branch
+A maintenance release `X.Y.Z` brings only updates, security fixes and small bug fixes to one
+of the two newest series, in the older one only fixes for high and critical vulnerabilities: branch
 `maint/X.Y.Z` from its tag, section `## X.Y.Z` in the CHANGELOG, tag
 `vX.Y.Z` without a release candidate, then a pull request back to `main` from a
 branch `backmerge/X.Y.Z`, so that its commit is checked once. The issue
