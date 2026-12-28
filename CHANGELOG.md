@@ -4,6 +4,9 @@ Release sections are headed `## X.Y`, maintenance releases `## X.Y.Z` (Z >= 1).
 
 ## Unreleased
 
+- Release (GitHub): images on ghcr.io are always public. The job verify reads them without a
+  login; if the package is private, the run stops before the GitHub release and names the link
+  to change it. After that "Re-run failed jobs" goes on.
 - Maintenance release: the CHANGELOG section starts with why it exists ("Maintenance release for
   X.Y: ..."); scripts/release-version.sh fails without it before the tag and warns in the
   release run. The release run closes the maintenance issue also for the older series, closes

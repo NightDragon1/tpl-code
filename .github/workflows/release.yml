@@ -222,8 +222,7 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     permissions:
-      contents: read
-      packages: read                     # ghcr.io is still private at the first release
+      contents: read                     # no login here: the images are read like a user does
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -231,11 +230,22 @@ jobs:
           fetch-depth: 0                 # all tags, for image-tags.sh
       - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+      # A package that a workflow of a public repository creates is public by itself. If it
+      # is not, the run stops here, before the GitHub release: images are always public.
+      - name: Image on ghcr.io is public
+        env:
+          REF: ${{ needs.version.outputs.ghcr }}:${{ needs.version.outputs.version }}
+        run: |
+          for i in 1 2 3 4; do
+            if docker buildx imagetools inspect "$REF" > /dev/null 2> err; then echo "public: $REF"; exit 0; fi
+            echo "attempt $i: $(head -c 300 err | tr '\n' ' ')"
+            [ "$i" = 4 ] || sleep 5
+          done
+          name=${REF##*/}
+          echo "::error title=Image on ghcr.io is not public::$REF cannot be read without a login. Open" \
+            "https://github.com/users/$GITHUB_REPOSITORY_OWNER/packages/container/${name%:*}/settings" \
+            "> Change visibility > Public, then Re-run failed jobs in this run."
+          exit 1
       - env:
           TAGS: ${{ needs.version.outputs.tags }}
           GHCR: ${{ needs.version.outputs.ghcr }}
