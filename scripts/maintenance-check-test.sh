@@ -57,6 +57,7 @@ SH
 # The release before (v1.3) has its own findings, if there is a file for them.
 cat >"$tmp/bin/grype" <<'SH'
 #!/bin/sh
+[ ! -f "$FAKE/grype-fails" ] || exit 1
 case "$*" in *v1.3* | *:1.3*) [ ! -f "$FAKE/grype-older" ] || { cat "$FAKE/grype-older"; exit 0; } ;; esac
 cat "$FAKE/grype"
 echo CVE-STDERR >&2
@@ -94,7 +95,7 @@ world() {
   echo v1.0.0 >"$FAKE/latest"
   match nofixpkg not-fixed CVE-NOFIX | jq -s '{matches: .}' >"$FAKE/grype"
   : >"$FAKE/writes"
-  rm -f "$FAKE/pull-error" "$FAKE/grype-older" "$FAKE/body" "$FAKE/head" "$FAKE/refused" "$FAKE"/eol-*
+  rm -f "$FAKE/pull-error" "$FAKE/grype-older" "$FAKE/grype-fails" "$FAKE/body" "$FAKE/head" "$FAKE/refused" "$FAKE"/eol-*
 }
 check() { # NAME CONDITION...
   local name=$1; shift
@@ -446,6 +447,15 @@ check older-medium-only-no-issue no_writes
 two; found newlow Low | jq -s '{matches: .}' >"$FAKE/grype"; echo '{"matches":[]}' >"$FAKE/grype-older"; run --daily
 check newest-low-due in_due '| `newlow` | `1.0` | `1.1` | 1.4 | Low |'
 
+# No scan, no all-clear: the run is red, and an open issue stays.
+for m in --daily --issue; do
+  two; : >"$FAKE/grype-fails"; run "$m"
+  check "$m, no scan: red" has 'exit 1'
+  check "$m, no scan: no all-clear" hasnt ' due for v1.4'
+  two; echo "$issue" >"$FAKE/issues"; : >"$FAKE/grype-fails"; run "$m"
+  check "$m, no scan: the issue stays open" hasnt '"state":"closed"'
+done
+
 # Daily: vulnerabilities only; the weekly part stays word for word.
 weekly_body() { printf 'What is due\n\n## Vulnerabilities with a fix\n\n| `gone` |\n\n<!-- weekly part: %s -->\n## Updates\n\n| `kept` |\n' "$1" >"$FAKE/body"; echo "$issue" >"$FAKE/issues"; }
 world; echo v1.1.0 >"$FAKE/latest"; run --daily
@@ -519,5 +529,17 @@ check support-source-down has 'endoflife.date does not answer for go'
 check support-source-down-keeps-the-issue no_writes
 supported; eol go 1.27 '' true 2026-08-01; run --daily
 check support-not-in-the-daily-run no_writes
+
+# By hand, server and repository come from origin: the token never goes to a host from there.
+world; git remote add origin https://elsewhere.example/example/demo.git
+GITHUB_SERVER_URL='' run
+check token-not-to-the-host-of-origin has 'TOKEN is set'
+check stops-before-any-request hasnt 'nothing due'
+TOKEN='' GITHUB_SERVER_URL='' run
+check by-hand-without-token has 'nothing due for v1.4'
+git remote set-url origin https://me:hidden-word@elsewhere.example
+TOKEN='' GITHUB_SERVER_URL='' run
+check unreadable-origin has 'cannot read server and repository from origin'
+check no-login-in-the-message hasnt 'hidden-word'
 
 [ "$fails" = 0 ] || { echo "$fails failed"; exit 1; }

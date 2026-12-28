@@ -72,6 +72,9 @@ run true "pull request, code and documentation" "${pr[@]}"
 run true "main, code and documentation" "${push[@]}"
 commit README.md
 run true "main, a document that a test reads" "${push[@]}"
+git reset -q --hard "$base"; mkdir -p tests/fixtures/a; echo 2 >tests/fixtures/a/process.md; git add -A; git commit -qm fixture
+run true "pull request, a document among the fixtures" "${pr[@]}"
+run true "main, a document among the fixtures" "${push[@]}"
 git reset -q --hard "$base"; mkdir -p docs; git mv src/a.sh docs/a.md; git commit -qm move
 run true "pull request, code moved into the documentation" "${pr[@]}"
 run true "main, code moved into the documentation" "${push[@]}"

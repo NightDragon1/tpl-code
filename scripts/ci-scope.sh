@@ -6,7 +6,8 @@
 # documentation, else false. Everything else (maint/**, tags, releases, nightly,
 # manual) always runs in full. So does whatever cannot be decided: a diff error,
 # a missing base, a new branch. A documentation file that a test reads
-# (README, Docker Hub texts) stays code: list it in the second pattern.
+# (README, Docker Hub texts, everything below a folder fixtures) stays code: list it
+# in the second pattern.
 # Push to main (BEFORE: the commit main was on, TOKEN: the job token): false only
 # if the checks of BEFORE are green. On top of a red or unfinished commit the
 # push runs in full, or a text change would turn a red main green.
@@ -33,7 +34,7 @@ case ${GITHUB_EVENT_NAME:-} in
     fi ;;
 esac
 if [ -n "$changed" ] && ! grep -qvE '(\.md$|^docs/|^LICENSE)' <<<"$changed" &&
-  ! grep -qE '^(README(\.forgejo)?\.md$|deploy/dockerhub/)' <<<"$changed"; then
+  ! grep -qE '^(README(\.forgejo)?\.md$|deploy/dockerhub/)|(^|/)fixtures/' <<<"$changed"; then
   if [ "$GITHUB_EVENT_NAME" = pull_request ] || before_green; then code=false; fi
 fi
 echo "$code"

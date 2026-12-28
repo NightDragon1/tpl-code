@@ -4,6 +4,11 @@ Release sections are headed `## X.Y`, maintenance releases `## X.Y.Z` (Z >= 1).
 
 ## Unreleased
 
+- No all-clear without files, scan or tests. CI: files below a folder `fixtures/` count as code,
+  a change there runs the tests. Maintenance check: a release that could not be scanned makes
+  the run red and the issue stays open; started by hand with TOKEN it needs GITHUB_SERVER_URL
+  and GITHUB_REPOSITORY, server and repository never come from the remote origin then. RC
+  cleanup: release candidates go only once the final release has its files.
 - Release (GitHub): images on ghcr.io are always public. The job verify reads them without a
   login; if the package is private, the run stops before the GitHub release and names the link
   to change it. After that "Re-run failed jobs" goes on.
