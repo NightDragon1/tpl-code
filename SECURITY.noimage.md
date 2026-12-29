@@ -1,7 +1,7 @@
 # Security policy
 
 ## Reporting a vulnerability
-Please report vulnerabilities privately to <private contact, e.g. an e-mail address>.
+Please report vulnerabilities privately by e-mail to security (at) shadowghost.net.
 Do not open a public issue, pull request or discussion for a vulnerability.
 
 Please include the affected component and commit, how to reproduce it,
