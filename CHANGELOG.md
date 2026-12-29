@@ -35,6 +35,8 @@ Release sections are headed `## X.Y`, maintenance releases `## X.Y.Z` (Z >= 1).
   that no tagged image needs. Git tags and the images in the local registry stay.
   A 404 while deleting counts as deleted only if the entry is gone: GitHub also answers
   404 when the right to delete is missing (role Admin on the package).
+  On Forgejo the job delete was skipped for everybody; now the owner and `claude-mcp` can
+  delete, and for any other account the run is red.
 - CI: a push to main that touches documentation only ends early, like a pull request, if
   the commit before is green. Every push to main has its own concurrency group. A file
   moved from the code into the documentation counts as code.
