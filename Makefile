@@ -10,7 +10,7 @@
 # check is the gate before every commit (scripts/commit-gate.sh, make hooks).
 # It leaves out the acceptance tests, which stay red until their part is built,
 # and checks only that they are unchanged. Keep it under 2 minutes.
-.PHONY: build lint test test-all acceptance sums sums-add guard docs-current check shipped hooks e2e audit audit-deps image image-all sbom stubs smoke upgrade scan
+.PHONY: build lint test test-red test-all acceptance acceptance-red sums sums-add guard docs-current check shipped hooks e2e audit audit-deps image image-all sbom stubs smoke upgrade scan
 
 export MAINTENANCE
 TODO = @msg="$@: not configured"; if [ "$(MAINTENANCE)" = 1 ]; then echo "::error::$$msg"; exit 1; fi; echo "::warning::$$msg"
@@ -40,6 +40,13 @@ test:
 	@bash scripts/ci-scope-test.sh
 	@bash scripts/docs-current-test.sh
 	$(TODO)   # go test -race $(PKGS)
+# Only the tests in FILES: the CI runs these two on a red test commit (Expected-Red,
+# scripts/ci-scope.sh), acceptance-red without the checksums. Shell tests run alone.
+# For everything else phase 2b fills in the command, e.g. go test only of the packages
+# of FILES; until then all tests run.
+RED = $(if $(and $(FILES),$(if $(filter-out %-test.sh,$(FILES)),,1)),rc=0; for t in $(FILES); do echo "== $$t"; bash "$$t" || rc=1; done; exit $$rc,$(1))
+test-red:  ; @$(call RED,$(MAKE) --no-print-directory test)
+acceptance-red: ; @$(call RED,$(MAKE) --no-print-directory -o sums acceptance)
 test-all:  ; $(TODO)   # go test -race ./...
 e2e:       ; $(TODO)   # npx playwright test
 audit:     ; @scripts/audit.sh

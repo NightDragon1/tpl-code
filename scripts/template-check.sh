@@ -7,7 +7,7 @@
 # repository with test values (scripts/template-fill.sh, the same script
 # new-project.sh runs), then checks the layout of the mode, runs actionlint on
 # the resulting workflows (lint, test, acceptance and full of ci.yml run on
-# documentation too), and make lint test acceptance, scripts/release-version-test.sh,
+# documentation too, a red test commit runs only its own test), and make lint test acceptance, scripts/release-version-test.sh,
 # scripts/maintenance-check-test.sh, make docs-current and (with an image)
 # scripts/dockerhub-describe-test.sh, without an image shellcheck on every *.sh
 # (as the lint job of ci.yml) in it. First it tests the permissions removal and
@@ -214,19 +214,35 @@ grep -q "\[Nightly, Run {0}\]" "$(dirname "${workflows[0]}")/nightly.yml" || die
 
 # Required jobs never skip on documentation: Forgejo counts a skipped required
 # check as not passed. Job if without changes, first step the notice, every
-# further step with the if on changes.
+# further step with the if on changes. Red test commit (Expected-Red): lint stops right
+# after the checkout; every check in test and acceptance has an if on red_only.
 ci=$(dirname "${workflows[0]}")/ci.yml
 for job in lint test acceptance full; do
   awk -v job="$job" '
     /^  [a-z][a-z-]*:$/ { in_job = ($0 == "  " job ":"); next }
     !in_job { next }
     /^    if: / && /needs\.changes/ { print "job if uses changes"; bad = 1 }
-    /^      - / { if (n > 0) check(); n++; has_if = 0 }
+    /^      - / { if (n > 0) check(); n++; has_if = 0; has_red = 0; has_run = 0 }
     /^      (  |- )if: needs\.changes\.outputs\.code == .true.( && .*)?$/ { has_if = 1 }
+    /^      (  |- )if: .* && needs\.changes\.outputs\.red_commit == .true.$/ && n == 3 { lint_red = 1 }
+    /the fix must follow/ && n == 3 { lint_text = 1 }
+    /^      (  |- )if: .* && needs\.changes\.outputs\.red_only == .true.$/ { has_red = 1 }
+    /^      (  |- )if: .* && needs\.changes\.outputs\.red_only != .true.$/ { has_red = 2 }
+    /^        run:/ && n > 1 { has_run = 1 }
+    index($0, "make " job "-red FILES=") && has_red == 1 { slim = 1 }
     /documentation only, nothing to check/ { if (n == 1) first_notice = 1 }
-    function check() { if (n > 1 && !has_if) { print "step " n " has no if on changes"; bad = 1 } }
-    END { if (n > 0) check(); if (!first_notice) { print "first step is not the notice"; bad = 1 }; exit bad }
-  ' "$ci" || die "$ci: job $job skips documentation by its job if or runs a step on it (see above)"
+    function check() {
+      if (n > 1 && !has_if) { print "step " n " has no if on changes"; bad = 1 }
+      if (has_run && !has_red && (job == "test" || job == "acceptance")) { print "step " n " has no if on red_only"; bad = 1 }
+    }
+    END {
+      if (n > 0) check()
+      if (!first_notice) { print "first step is not the notice"; bad = 1 }
+      if (job == "lint" && !(lint_red && lint_text)) { print "the step after the checkout does not stop a red test commit"; bad = 1 }
+      if ((job == "test" || job == "acceptance") && !slim) { print "no step for a red test commit"; bad = 1 }
+      exit bad
+    }
+  ' "$ci" || die "$ci: job $job breaks a rule for documentation or red test commits (see above)"
 done
 
 # Every tool pinned by checksum carries the comment Renovate reads (renovate.json).
@@ -267,6 +283,27 @@ out=$(CI=true make -s audit MAINTENANCE=1 AUDIT='echo CVE-1; false') || die "aud
 out=$(CI='' GITHUB_ACTIONS='' make -s audit MAINTENANCE=1 AUDIT='echo CVE-1; false') || die "audit, local, red: $out"
 grep -q CVE-1 <<<"$out" || die "audit, local maintenance run shows no list: $out"
 if make -s audit AUDIT=false >/dev/null 2>&1; then die "audit findings must stay red without MAINTENANCE"; fi
+echo "== make test-red and acceptance-red ($mode)"
+mkdir -p acceptance
+for t in good bad; do
+  printf 'echo "ran %s"; [ %s = good ]\n' "$t" "$t" | tee "scripts/$t-test.sh" >"acceptance/$t-test.sh"
+done
+for t in test:scripts acceptance:acceptance; do
+  d=${t#*:} t=${t%:*}
+  out=$(make -s "$t-red" FILES="$d/good-test.sh" 2>&1) || die "make $t-red, a green test: $out"
+  [ "$out" = "== $d/good-test.sh"$'\n'"ran good" ] || die "make $t-red runs more than its test: $out"
+  if out=$(make -s "$t-red" FILES="$d/bad-test.sh $d/good-test.sh" 2>&1); then die "make $t-red passes a red test: $out"; fi
+  [ "$(grep -c '^ran ' <<<"$out")" = 2 ] || die "make $t-red does not run every file: $out"
+  out=$(make -s "$t-red" FILES="$d/good-test.sh $d/x.py" 2>&1) || die "make $t-red, other files: $out"
+  grep -q "::warning::$t: not configured" <<<"$out" || die "make $t-red, other files, does not run make $t: $out"
+done
+# The checksums stay out: a changed acceptance test is not red because of them.
+cp acceptance/SHA256SUMS "$tmp/sums"
+echo "$(printf '0%.0s' {1..64})  acceptance/good-test.sh" >acceptance/SHA256SUMS
+if make -s acceptance >/dev/null 2>&1; then die "make acceptance passes a wrong checksum"; fi
+out=$(make -s acceptance-red FILES=acceptance/x.py 2>&1) || die "make acceptance-red checks the checksums: $out"
+cp "$tmp/sums" acceptance/SHA256SUMS
+rm -f {scripts,acceptance}/{good,bad}-test.sh
 echo "== scripts/release-version-test.sh ($mode)"
 scripts/release-version-test.sh
 echo "== scripts/maintenance-check-test.sh ($mode)"

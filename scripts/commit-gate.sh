@@ -29,6 +29,9 @@ is_test() {
   return 1
 }
 
+# ID of the trailer "Expected-Red: <ID>"; scripts/ci-scope.sh uses it too.
+is_red_id() { [[ $1 =~ ^[A-Z]+(-[A-Z0-9]+)*-[0-9]+$ ]]; }
+
 install_hooks() {
   local dir h
   dir=$(git rev-parse --git-path hooks)
@@ -66,7 +69,7 @@ message() { # file of the commit message
   fi
   if [ -n "$ids" ]; then
     while IFS= read -r v; do
-      [[ $v =~ ^[A-Z]+(-[A-Z0-9]+)*-[0-9]+$ ]] || die "Expected-Red: \"$v\" is no ID such as FB-3"
+      is_red_id "$v" || die "Expected-Red: \"$v\" is no ID such as FB-3"
     done <<<"$ids"
     files=$(git diff --cached --name-only --no-renames)
     while IFS= read -r f; do
@@ -89,7 +92,7 @@ message() { # file of the commit message
   echo "commit gate: ${note}make ${targets[*]} green${guard:+ (guard: $guard)}"
 }
 
-# Sourced (check-guard.sh): only the functions.
+# Sourced (check-guard.sh, ci-scope.sh): only the functions.
 [ "${BASH_SOURCE[0]}" = "$0" ] || return 0
 
 cd "$(git rev-parse --show-toplevel)"

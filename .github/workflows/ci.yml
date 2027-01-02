@@ -11,6 +11,12 @@
 # would wait forever. The jobs start and succeed at once; every step but the
 # first carries the if on needs.changes.outputs.code, so no checkout, setup or
 # cache restore runs. A new step needs that if too.
+# A pull request whose last commit is a red test commit (trailer Expected-Red, job
+# changes, scripts/ci-scope.sh red) runs only the tests of that commit: make test-red
+# and make acceptance-red. The proof is a red job test or acceptance; if the new test
+# passes, the job stays green with a warning. The job lint is always red then, so the
+# pull request cannot merge before the fix. The fix after it runs everything. In test
+# and acceptance a new step with a check needs the if on red_only too.
 # The job size lives in size.yml: release.yml calls this workflow with
 # contents: read only, and GitHub rejects a called job asking for more.
 # Maintenance run (branch maint/** or tag X.Y.Z): the job changes sets
@@ -61,6 +67,10 @@ jobs:
     outputs:
       code: ${{ steps.scope.outputs.code }}
       maintenance: ${{ steps.scope.outputs.maintenance }}
+      red_commit: ${{ steps.scope.outputs.red_commit }}
+      red_only: ${{ steps.scope.outputs.red_only }}
+      red_tests: ${{ steps.scope.outputs.red_tests }}
+      red_acceptance: ${{ steps.scope.outputs.red_acceptance }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -69,9 +79,12 @@ jobs:
       - id: scope
         env:
           BEFORE: ${{ github.event.before }}
+          # Not HEAD: GitHub checks out the test merge, Forgejo the head of the pull request.
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           TOKEN: ${{ github.token }}
         run: |
           echo "code=$(scripts/ci-scope.sh)" >> "$GITHUB_OUTPUT"   # true | false
+          scripts/ci-scope.sh red >> "$GITHUB_OUTPUT"
           maint=
           if [[ "$GITHUB_REF" =~ ^refs/(heads/maint/.+|tags/v[0-9]+\.[0-9]+\.[0-9]+)$ ||
             "${GITHUB_HEAD_REF:-}" == maint/* ]]; then maint=1; fi
@@ -93,6 +106,11 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0                 # make guard compares with the merge base
+      - name: Red test commit
+        if: needs.changes.outputs.code == 'true' && needs.changes.outputs.red_commit == 'true'
+        run: |
+          echo "::error::the last commit is a red test (Expected-Red): the fix must follow"
+          exit 1
       # Language setup with cache (setup-go, setup-node, setup-python ...), each with if: needs.changes.outputs.code == 'true'
       # The guard against weakened checks: a step here, not a required check of its own.
       - if: needs.changes.outputs.code == 'true'
@@ -133,23 +151,31 @@ jobs:
         with:
           persist-credentials: false
       # Language setup with cache (setup-go, setup-node, setup-python ...), each with if: needs.changes.outputs.code == 'true'
-      - if: needs.changes.outputs.code == 'true'
+      - name: Only the red test
+        if: needs.changes.outputs.code == 'true' && needs.changes.outputs.red_only == 'true'
+        env:
+          FILES: ${{ needs.changes.outputs.red_tests }}
+        run: |
+          if [ -z "$FILES" ]; then echo "red test commit without a test outside acceptance/, nothing to run"; exit 0; fi
+          make test-red FILES="$FILES"
+          echo "::warning::the new test passes without the fix: $FILES"
+      - if: needs.changes.outputs.code == 'true' && needs.changes.outputs.red_only != 'true'
         run: scripts/release-version-test.sh
-      - if: needs.changes.outputs.code == 'true'
+      - if: needs.changes.outputs.code == 'true' && needs.changes.outputs.red_only != 'true'
         run: scripts/maintenance-check-test.sh
-      - if: needs.changes.outputs.code == 'true'
+      - if: needs.changes.outputs.code == 'true' && needs.changes.outputs.red_only != 'true'
         run: bash scripts/rc-cleanup-test.sh
-      - if: needs.changes.outputs.code == 'true'
+      - if: needs.changes.outputs.code == 'true' && needs.changes.outputs.red_only != 'true'
         run: bash scripts/weekly-checks-test.sh
       # >>> image-only
-      - if: needs.changes.outputs.code == 'true'
+      - if: needs.changes.outputs.code == 'true' && needs.changes.outputs.red_only != 'true'
         run: bash scripts/image-tags-test.sh
-      - if: needs.changes.outputs.code == 'true'
+      - if: needs.changes.outputs.code == 'true' && needs.changes.outputs.red_only != 'true'
         run: scripts/dockerhub-describe-test.sh
       # <<< image-only
-      - if: needs.changes.outputs.code == 'true'
+      - if: needs.changes.outputs.code == 'true' && needs.changes.outputs.red_only != 'true'
         run: make test
-      - if: needs.changes.outputs.code == 'true'
+      - if: needs.changes.outputs.code == 'true' && needs.changes.outputs.red_only != 'true'
         run: make shipped
 
   acceptance:
@@ -168,10 +194,18 @@ jobs:
         with:
           persist-credentials: false
       # Language setup with cache (setup-go, setup-node, setup-python ...), each with if: needs.changes.outputs.code == 'true'
+      - name: Only the red test
+        if: needs.changes.outputs.code == 'true' && needs.changes.outputs.red_only == 'true'
+        env:
+          FILES: ${{ needs.changes.outputs.red_acceptance }}
+        run: |
+          if [ -z "$FILES" ]; then echo "red test commit without a test below acceptance/, nothing to run"; exit 0; fi
+          make acceptance-red FILES="$FILES"
+          echo "::warning::the new test passes without the fix: $FILES"
       - name: Checksums of the acceptance tests
-        if: needs.changes.outputs.code == 'true'
+        if: needs.changes.outputs.code == 'true' && needs.changes.outputs.red_only != 'true'
         run: if [ -s acceptance/SHA256SUMS ]; then sha256sum -c acceptance/SHA256SUMS; fi
-      - if: needs.changes.outputs.code == 'true'
+      - if: needs.changes.outputs.code == 'true' && needs.changes.outputs.red_only != 'true'
         run: make acceptance
 
   # Pull request: the diff. Push to main: the pushed commits. Otherwise
