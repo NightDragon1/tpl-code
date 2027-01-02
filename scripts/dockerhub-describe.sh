@@ -13,7 +13,10 @@
 # "## Important variables"), {version} is replaced, and {series} by the moving
 # tag X.Y.x of a final version from 1.0 on (0.x and RC: the version). The forge is SERVER_URL
 # (default https://github.com). GitHub: relative links in these parts become
-# absolute (images on raw.githubusercontent.com, other links on blob/main).
+# absolute: links on blob/v<VERSION>, because main already describes what is not
+# released yet; CHANGELOG* and LICENSE* stay on blob/main, images on
+# raw.githubusercontent.com/.../main. Absolute links to docs/ in overview.md have to
+# be written as blob/v{version}/docs/...
 # Any other server is a local Forgejo that Docker Hub readers cannot reach:
 # relative images are dropped, relative links become plain text, and the
 # overview must name no internal host (the Forgejo host, *.shgnet, *.lan,
@@ -42,7 +45,7 @@ server=${server%/}
 forgejo=true
 if [ "$server" = https://github.com ]; then forgejo=false; fi
 raw="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main"
-blob="https://github.com/${GITHUB_REPOSITORY}/blob/main"
+blob="https://github.com/${GITHUB_REPOSITORY}/blob"
 series=$version
 if [[ "$version" =~ ^([1-9][0-9]*\.[0-9]+)(\.[0-9]+)?$ ]]; then series=${BASH_REMATCH[1]}.x; fi
 
@@ -54,7 +57,8 @@ absolute() {
     return
   fi
   sed -e "s#!\[\([^]]*\)](\([^):]*\))#![\1]($raw/\2)#g" \
-    -e "s#](\([^):]*\))#]($blob/\1)#g"
+    -e "s#](\(\(CHANGELOG\|LICENSE\)[^):/]*\))#]($blob/main/\1)#g" \
+    -e "s#](\([^):]*\))#]($blob/v$version/\1)#g"
 }
 part() {
   local text

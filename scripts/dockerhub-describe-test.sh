@@ -36,6 +36,8 @@ This paragraph is not part of the security note.
 
 See [compose](deploy/compose/) and [site](https://example.org).
 
+Changes: [CHANGELOG](CHANGELOG.md#14), [license](LICENSE), [old changes](docs/CHANGELOG.md).
+
 ![Diagram](assets/arch.svg) [![Badge](assets/badge.svg)](docs/badge.md)
 
 ```sh
@@ -107,11 +109,14 @@ refute() {
 
 setup "$(readme)" "$(overview)"
 expect short-description 0 $'Demo panel – does demo things.\n\n# Demo panel'
-expect security-note 0 $'Run it only in a LAN. TLS comes from a\n[reverse proxy](https://github.com/example/demo/blob/main/docs/proxy.md).'
+expect security-note 0 $'Run it only in a LAN. TLS comes from a\n[reverse proxy](https://github.com/example/demo/blob/v1.4/docs/proxy.md).'
 expect quick-start 0 '## Quick start'
-expect relative-link-absolute 0 '[compose](https://github.com/example/demo/blob/main/deploy/compose/)'
+expect relative-link-absolute 0 '[compose](https://github.com/example/demo/blob/v1.4/deploy/compose/)'
 expect image-raw 0 '![Diagram](https://raw.githubusercontent.com/example/demo/main/assets/arch.svg)'
-expect linked-image 0 '[![Badge](https://raw.githubusercontent.com/example/demo/main/assets/badge.svg)](https://github.com/example/demo/blob/main/docs/badge.md)'
+expect linked-image 0 '[![Badge](https://raw.githubusercontent.com/example/demo/main/assets/badge.svg)](https://github.com/example/demo/blob/v1.4/docs/badge.md)'
+expect changelog-on-main 0 '[CHANGELOG](https://github.com/example/demo/blob/main/CHANGELOG.md#14)'
+expect license-on-main 0 '[license](https://github.com/example/demo/blob/main/LICENSE)'
+expect changelog-in-docs-on-tag 0 '[old changes](https://github.com/example/demo/blob/v1.4/docs/CHANGELOG.md)'
 expect absolute-link-kept 0 '[site](https://example.org)'
 expect variables 0 '| `DEMO_PORT` | `8080` | Port |'
 expect version 0 'Tags: `1.x`, `1.4.x` and `1.4`.'
@@ -183,6 +188,15 @@ for case in '1.4 0 1.4.x' '1.4.1 0 1.4.x' '1.4-rc1 0 1.4-rc1' '0.9 0 0.9' '1.4.0
     echo "FAIL version-$v: exit $rc, want $want"; fails=$((fails + 1))
   fi
 done
+
+# The links of a maintenance release go to its own tag.
+out=$("$tmp/repo/scripts/dockerhub-describe.sh" --dry-run 1.4.1)
+if grep -qF '[compose](https://github.com/example/demo/blob/v1.4.1/deploy/compose/)' <<<"$out" &&
+  grep -qF '[license](https://github.com/example/demo/blob/main/LICENSE)' <<<"$out"; then
+  echo "ok   links-of-1.4.1"
+else
+  echo "FAIL links-of-1.4.1"; printf '%s\n' "$out" | sed 's/^/  /'; fails=$((fails + 1))
+fi
 
 # own NAME: dry run of the files in $tmp/repo or of this repository (no args);
 # exit 0, or exit 1 only for unfilled template placeholders, passes.
