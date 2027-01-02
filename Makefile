@@ -10,7 +10,7 @@
 # check is the gate before every commit (scripts/commit-gate.sh, make hooks).
 # It leaves out the acceptance tests, which stay red until their part is built,
 # and checks only that they are unchanged. Keep it under 2 minutes.
-.PHONY: build lint test test-all acceptance sums sums-add guard check shipped hooks e2e audit audit-deps image image-all sbom stubs smoke upgrade scan
+.PHONY: build lint test test-all acceptance sums sums-add guard docs-current check shipped hooks e2e audit audit-deps image image-all sbom stubs smoke upgrade scan
 
 export MAINTENANCE
 TODO = @msg="$@: not configured"; if [ "$(MAINTENANCE)" = 1 ]; then echo "::error::$$msg"; exit 1; fi; echo "::warning::$$msg"
@@ -38,6 +38,7 @@ test:
 	@bash scripts/shipped-test.sh
 	@bash scripts/sums-add-test.sh
 	@bash scripts/ci-scope-test.sh
+	@bash scripts/docs-current-test.sh
 	$(TODO)   # go test -race $(PKGS)
 test-all:  ; $(TODO)   # go test -race ./...
 e2e:       ; $(TODO)   # npx playwright test
@@ -58,5 +59,7 @@ sums:      ; @if [ -s acceptance/SHA256SUMS ]; then sha256sum --quiet -c accepta
 # New acceptance tests only: a changed one stays red until the supervisor confirms it.
 sums-add:  ; @bash scripts/sums-add.sh $(FILES)
 guard:     ; @bash scripts/check-guard.sh
-check:     build lint test shipped sums guard
+# User documentation describes only the current release (README, docs/, Docker Hub text).
+docs-current: ; @bash scripts/docs-current.sh
+check:     build lint test shipped sums guard docs-current
 hooks:     ; @bash scripts/commit-gate.sh install

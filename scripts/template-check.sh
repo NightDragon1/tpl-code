@@ -8,7 +8,7 @@
 # new-project.sh runs), then checks the layout of the mode, runs actionlint on
 # the resulting workflows (lint, test, acceptance and full of ci.yml run on
 # documentation too), and make lint test acceptance, scripts/release-version-test.sh,
-# scripts/maintenance-check-test.sh and (with an image)
+# scripts/maintenance-check-test.sh, make docs-current and (with an image)
 # scripts/dockerhub-describe-test.sh, without an image shellcheck on every *.sh
 # (as the lint job of ci.yml) in it. First it tests the permissions removal and
 # the image markers of the fill script on fixtures.
@@ -245,6 +245,8 @@ if [ "$mode" = local-no-image ]; then
 fi
 echo "== make lint test acceptance ($mode)"
 make lint test acceptance
+echo "== make docs-current ($mode)"
+make docs-current
 echo "== make targets: not configured, not applicable ($mode)"
 targets=(build lint test test-all acceptance e2e audit shipped image smoke upgrade)
 for t in "${targets[@]}"; do

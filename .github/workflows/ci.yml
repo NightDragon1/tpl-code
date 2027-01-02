@@ -177,6 +177,8 @@ jobs:
   # Pull request: the diff. Push to main: the pushed commits. Otherwise
   # (tags, release): the history of the checked-out commit, not all refs.
   # Findings name rule, file, line and commit, never the value.
+  # The check of the user documentation is here because this is the only job that
+  # runs in full on a documentation-only pull request.
   secrets:
     if: inputs.runner != '' || github.server_url != 'https://github.com' || vars.CI_ON_GITHUB == 'true'
     runs-on: ${{ inputs.runner || (github.event.pull_request.head.repo.fork && 'ubuntu-26.04') || vars.CI_RUNNER || 'ubuntu-26.04' }}
@@ -220,6 +222,9 @@ jobs:
               .[] | "::error::\(.RuleID) in \(.File | or_diff):\(.StartLine) commit \(.Commit | or_diff)"' "$report"
           fi
           exit "$rc"
+      - name: User documentation names only the current release
+        if: ${{ !cancelled() }}
+        run: make docs-current
 
   # Called from a release, Forgejo sets github.event_name to workflow_call:
   # inputs.runner marks that call.
