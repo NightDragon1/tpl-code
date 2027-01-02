@@ -7,11 +7,10 @@
 # repository with test values (scripts/template-fill.sh, the same script
 # new-project.sh runs), then checks the layout of the mode, runs actionlint on
 # the resulting workflows (lint, test, acceptance and full of ci.yml run on
-# documentation too, a red test commit runs only its own test), and make lint test acceptance, scripts/release-version-test.sh,
-# scripts/maintenance-check-test.sh, make docs-current and (with an image)
-# scripts/dockerhub-describe-test.sh, without an image shellcheck on every *.sh
-# (as the lint job of ci.yml) in it. First it tests the permissions removal and
-# the image markers of the fill script on fixtures.
+# documentation too, a red test commit runs only its own test), and make lint test
+# acceptance docs-current in it; make test has all script tests, each runs once.
+# Without an image also shellcheck on every *.sh (as the lint job of ci.yml). First
+# it tests the permissions removal and the image markers of the fill script on fixtures.
 #   scripts/template-check.sh local|local-no-image|github
 # Needs actionlint; local-no-image also shellcheck. Never pushes; the copy is deleted.
 set -euo pipefail
@@ -155,7 +154,7 @@ if [ "$mode" = local-no-image ]; then
   grep -qE '^    uses: \./\.forgejo/workflows/ci\.yml$' .forgejo/workflows/release-files.yml ||
     die "release-files.yml does not call ./.forgejo/workflows/ci.yml"
   grep -q 'shellcheck of every \*.sh' .forgejo/workflows/ci.yml || die "ci.yml: no shellcheck step in lint"
-  if grep -q 'dockerhub-describe-test' .forgejo/workflows/ci.yml; then die "ci.yml still runs dockerhub-describe-test.sh"; fi
+  if grep -qE '(dockerhub-describe|image-tags)-test' Makefile; then die "Makefile still runs the test of a script that is gone"; fi
   if grep -qE '^ *- (image|image-all|sbom)$' .forgejo/workflows/ci.yml .forgejo/workflows/nightly.yml; then
     die "image targets left in the matrices of ci.yml or nightly.yml"
   fi
@@ -260,15 +259,15 @@ if [ "$mode" = local-no-image ]; then
   git ls-files -z -- '*.sh' | xargs -0 -r shellcheck -x
 fi
 echo "== make lint test acceptance ($mode)"
-make lint test acceptance
+CI=true make lint test acceptance   # CI: the long script tests too
 echo "== make docs-current ($mode)"
 make docs-current
 echo "== make targets: not configured, not applicable ($mode)"
 targets=(build lint test test-all acceptance e2e audit shipped image smoke upgrade)
-for t in "${targets[@]}"; do
-  out=$(make -s "$t" 2>&1) || die "make $t: red without MAINTENANCE: $out"
+for t in "${targets[@]}"; do   # -o: the script tests ran above
+  out=$(make -s -o test-scripts "$t" 2>&1) || die "make $t: red without MAINTENANCE: $out"
   grep -q "::warning::$t: not configured" <<<"$out" || die "make $t: no warning: $out"
-  if out=$(make -s "$t" MAINTENANCE=1 2>&1); then die "make $t passes a maintenance run: $out"; fi
+  if out=$(make -s -o test-scripts "$t" MAINTENANCE=1 2>&1); then die "make $t passes a maintenance run: $out"; fi
   grep -q "::error::$t: not configured" <<<"$out" || die "make $t on maintenance: $out"
 done
 # shellcheck disable=SC2016 # make syntax
@@ -294,8 +293,8 @@ for t in test:scripts acceptance:acceptance; do
   [ "$out" = "== $d/good-test.sh"$'\n'"ran good" ] || die "make $t-red runs more than its test: $out"
   if out=$(make -s "$t-red" FILES="$d/bad-test.sh $d/good-test.sh" 2>&1); then die "make $t-red passes a red test: $out"; fi
   [ "$(grep -c '^ran ' <<<"$out")" = 2 ] || die "make $t-red does not run every file: $out"
-  out=$(make -s "$t-red" FILES="$d/good-test.sh $d/x.py" 2>&1) || die "make $t-red, other files: $out"
-  grep -q "::warning::$t: not configured" <<<"$out" || die "make $t-red, other files, does not run make $t: $out"
+  out=$(make -n "$t-red" FILES="$d/good-test.sh $d/x.py" 2>&1) || die "make $t-red, other files: $out"
+  grep -q "msg=\"$t: not configured" <<<"$out" || die "make $t-red, other files, does not run make $t: $out"
 done
 # The checksums stay out: a changed acceptance test is not red because of them.
 cp acceptance/SHA256SUMS "$tmp/sums"
@@ -304,16 +303,4 @@ if make -s acceptance >/dev/null 2>&1; then die "make acceptance passes a wrong 
 out=$(make -s acceptance-red FILES=acceptance/x.py 2>&1) || die "make acceptance-red checks the checksums: $out"
 cp "$tmp/sums" acceptance/SHA256SUMS
 rm -f {scripts,acceptance}/{good,bad}-test.sh
-echo "== scripts/release-version-test.sh ($mode)"
-scripts/release-version-test.sh
-echo "== scripts/maintenance-check-test.sh ($mode)"
-scripts/maintenance-check-test.sh
-echo "== scripts/weekly-checks-test.sh ($mode)"
-bash scripts/weekly-checks-test.sh
-if [ "$mode" != local-no-image ]; then
-  echo "== scripts/dockerhub-describe-test.sh ($mode)"
-  scripts/dockerhub-describe-test.sh
-  echo "== scripts/image-tags-test.sh ($mode)"
-  bash scripts/image-tags-test.sh
-fi
 echo "template check $mode: ok"

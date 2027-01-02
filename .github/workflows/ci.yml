@@ -160,20 +160,6 @@ jobs:
           make test-red FILES="$FILES"
           echo "::warning::the new test passes without the fix: $FILES"
       - if: needs.changes.outputs.code == 'true' && needs.changes.outputs.red_only != 'true'
-        run: scripts/release-version-test.sh
-      - if: needs.changes.outputs.code == 'true' && needs.changes.outputs.red_only != 'true'
-        run: scripts/maintenance-check-test.sh
-      - if: needs.changes.outputs.code == 'true' && needs.changes.outputs.red_only != 'true'
-        run: bash scripts/rc-cleanup-test.sh
-      - if: needs.changes.outputs.code == 'true' && needs.changes.outputs.red_only != 'true'
-        run: bash scripts/weekly-checks-test.sh
-      # >>> image-only
-      - if: needs.changes.outputs.code == 'true' && needs.changes.outputs.red_only != 'true'
-        run: bash scripts/image-tags-test.sh
-      - if: needs.changes.outputs.code == 'true' && needs.changes.outputs.red_only != 'true'
-        run: scripts/dockerhub-describe-test.sh
-      # <<< image-only
-      - if: needs.changes.outputs.code == 'true' && needs.changes.outputs.red_only != 'true'
         run: make test
       - if: needs.changes.outputs.code == 'true' && needs.changes.outputs.red_only != 'true'
         run: make shipped

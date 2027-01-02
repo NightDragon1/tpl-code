@@ -4,6 +4,19 @@ Release sections are headed `## X.Y`, maintenance releases `## X.Y.Z` (Z >= 1).
 
 ## Unreleased
 
+- User documentation describes only the current release: `make docs-current`, part of
+  `make check` and of the job secrets, stops markers such as "(new in 1.4)". On a maintenance
+  release it only warns.
+- Docker Hub text: relative links go to the release tag instead of `main`; CHANGELOG, LICENSE
+  and images stay on `main`.
+- Renovate rebases its branches only on conflicts.
+- `make upgrade`: after each release candidate it also runs with that one as the start
+  (comment in the Makefile).
+- CI: if the last commit of a pull request is a red test (Expected-Red), only its own tests run
+  (`make test-red`, `make acceptance-red`) and lint stays red until the fix follows.
+- CI: the secret scan of a pull request reads every commit, not only the diff.
+- `make test` runs all script tests, so they also run before every commit; the two long ones
+  locally only when their own files have changed.
 - No all-clear without files, scan or tests. CI: files below a folder `fixtures/` count as code,
   a change there runs the tests. Maintenance check: a release that could not be scanned makes
   the run red and the issue stays open; started by hand with TOKEN it needs GITHUB_SERVER_URL

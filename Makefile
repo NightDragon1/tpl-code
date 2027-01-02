@@ -10,7 +10,7 @@
 # check is the gate before every commit (scripts/commit-gate.sh, make hooks).
 # It leaves out the acceptance tests, which stay red until their part is built,
 # and checks only that they are unchanged. Keep it under 2 minutes.
-.PHONY: build lint test test-red test-all acceptance acceptance-red sums sums-add guard docs-current check shipped hooks e2e audit audit-deps image image-all sbom stubs smoke upgrade scan
+.PHONY: build lint test test-scripts test-red test-all acceptance acceptance-red sums sums-add guard docs-current check shipped hooks e2e audit audit-deps image image-all sbom stubs smoke upgrade scan
 
 export MAINTENANCE
 TODO = @msg="$@: not configured"; if [ "$(MAINTENANCE)" = 1 ]; then echo "::error::$$msg"; exit 1; fi; echo "::warning::$$msg"
@@ -32,14 +32,25 @@ export SHIPPED SHIPPED_LOCK SHIPPED_NA
 
 build:     ; $(TODO)   # go build ./... | npm run build
 lint:      ; $(TODO)   # golangci-lint run | ruff check .
-test:
+test: test-scripts
+	$(TODO)   # go test -race $(PKGS)
+# The tests of scripts/; the long ones side by side.
+test-scripts:
 	@bash scripts/commit-gate-test.sh
 	@bash scripts/check-guard-test.sh
 	@bash scripts/shipped-test.sh
 	@bash scripts/sums-add-test.sh
 	@bash scripts/ci-scope-test.sh
 	@bash scripts/docs-current-test.sh
-	$(TODO)   # go test -race $(PKGS)
+	@bash scripts/release-version-test.sh
+	@bash scripts/weekly-checks-test.sh
+	@bash scripts/image-tags-test.sh   # image-only
+	@bash scripts/dockerhub-describe-test.sh   # image-only
+	@$(MAKE) --no-print-directory -j2 -Otarget long-test-rc-cleanup long-test-maintenance-check
+# Always in the CI, locally only when the script or its test differs from HEAD.
+long-test-%:
+	@if [ "$$CI" = true ] || ! git diff --quiet HEAD -- scripts/$*.sh scripts/$*-test.sh; then \
+	  bash scripts/$*-test.sh; else echo "$*-test.sh: unchanged, runs in the CI"; fi
 # Only the tests in FILES: the CI runs these two on a red test commit (Expected-Red,
 # scripts/ci-scope.sh), acceptance-red without the checksums. Shell tests run alone.
 # For everything else phase 2b fills in the command, e.g. go test only of the packages

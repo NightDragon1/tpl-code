@@ -6,10 +6,8 @@
 # (NightDragon/scripts, see repotools/README.md) --local, --local --no-image
 # and --github (scripts/template-check.sh, the same fill script
 # new-project.sh runs), checks its workflows with actionlint and runs make lint
-# test acceptance docs-current, the tests of release-version.sh and maintenance-check.sh and,
-# with an image,
-# scripts/dockerhub-describe-test.sh in it;
-# without an image shellcheck on every *.sh, as the lint job of ci.yml. It also
+# test acceptance docs-current in it (make test has all script tests);
+# without an image also shellcheck on every *.sh, as the lint job of ci.yml. It also
 # checks that lint, test and acceptance of the generated ci.yml run and succeed
 # on documentation-only pull requests instead of being skipped (Forgejo).
 # Platform switch as ci.yml: always on Forgejo; on GitHub only with CI_ON_GITHUB.
