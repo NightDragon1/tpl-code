@@ -45,6 +45,8 @@ audit:     ; @scripts/audit.sh
 shipped:   ; @scripts/shipped.sh
 image:     ; $(TODO)   # docker build -t __PROJEKT__:test .
 smoke:     ; $(TODO)   # start __PROJEKT__:test and wait until it is healthy
+# upgrade starts from the last final release; after each release candidate the target
+# also runs with that one as the start (UPGRADE_FROM=X.Y-rcN).
 upgrade:   ; $(TODO)   # start the last final release with data, move to __PROJEKT__:test, check the data
 scan:      ; @scripts/scan.sh __PROJEKT__:test   # image-only
 image-all: ; @echo "image-all: not configured yet"   # docker buildx build --platform linux/amd64,linux/arm64 -t __PROJEKT__:test .
