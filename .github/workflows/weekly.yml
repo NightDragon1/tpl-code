@@ -68,7 +68,7 @@ jobs:
           echo "$SHA256  $tgz" | sha256sum --strict -c -
           tar -xzf "$tgz" -C "$RUNNER_TEMP" gitleaks
       - name: Secrets in the history
-        run: '"$RUNNER_TEMP/gitleaks" git --no-banner --redact --log-opts=HEAD .'
+        run: bash scripts/secret-scan.sh
       # On GitHub the release logins belong to the environment release and are not set here.
       - name: Logins
         if: ${{ !cancelled() }}

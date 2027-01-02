@@ -42,6 +42,7 @@ test-scripts:
 	@bash scripts/sums-add-test.sh
 	@bash scripts/ci-scope-test.sh
 	@bash scripts/docs-current-test.sh
+	@bash scripts/secret-scan-test.sh
 	@bash scripts/release-version-test.sh
 	@bash scripts/weekly-checks-test.sh
 	@bash scripts/image-tags-test.sh   # image-only

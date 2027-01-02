@@ -14,7 +14,9 @@ Release sections are headed `## X.Y`, maintenance releases `## X.Y.Z` (Z >= 1).
   (comment in the Makefile).
 - CI: if the last commit of a pull request is a red test (Expected-Red), only its own tests run
   (`make test-red`, `make acceptance-red`) and lint stays red until the fix follows.
-- CI: the secret scan of a pull request reads every commit, not only the diff.
+- CI: the secret scan of a pull request reads every commit, not only the diff. Every secret scan,
+  the weekly one too, is red when git cannot read the commits (scripts/secret-scan.sh); a push to
+  `main` whose commit before is gone scans the whole history.
 - `make test` runs all script tests, so they also run before every commit; the two long ones
   locally only when their own files have changed.
 - No all-clear without files, scan or tests. CI: files below a folder `fixtures/` count as code,

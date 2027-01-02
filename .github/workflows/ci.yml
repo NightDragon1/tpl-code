@@ -226,31 +226,7 @@ jobs:
           REF: ${{ github.ref }}
           BASE: ${{ github.event.pull_request.base.sha }}
           BEFORE: ${{ github.event.before }}
-        run: |
-          report=$RUNNER_TEMP/gitleaks.json
-          opts=(--no-banner --redact --report-format json --report-path "$report")
-          rc=0
-          if [ "$EVENT" = pull_request ]; then
-            # HEAD is the head of the pull request (Forgejo) or its test merge (GitHub).
-            from=$(git merge-base "$BASE" HEAD) || { echo "::error::no merge base, nothing scanned"; exit 1; }
-            [ "$(git rev-list --count "$from..HEAD")" -gt 0 ] || { echo "::error::no commit to scan"; exit 1; }
-            # --remerge-diff: also what a merge commit itself adds. gitleaks is green when
-            # its git log fails, only its log says so.
-            log=$RUNNER_TEMP/gitleaks.log
-            "$RUNNER_TEMP/gitleaks" git "${opts[@]}" --log-opts="--remerge-diff $from..HEAD" . >"$log" 2>&1 || rc=$?
-            cat "$log"
-            if grep -q ERR "$log"; then echo "::error::gitleaks could not read every commit"; rc=1; fi
-          elif [ "$EVENT" = push ] && [ "$REF" = refs/heads/main ] && [ -n "$BEFORE" ] &&
-            [ "$BEFORE" != 0000000000000000000000000000000000000000 ]; then
-            "$RUNNER_TEMP/gitleaks" git "${opts[@]}" --log-opts="$BEFORE..HEAD" . || rc=$?
-          else
-            "$RUNNER_TEMP/gitleaks" git "${opts[@]}" --log-opts=HEAD . || rc=$?
-          fi
-          if [ -s "$report" ]; then
-            jq -r 'def or_diff: if (. // "") == "" then "diff" else . end;
-              .[] | "::error::\(.RuleID) in \(.File | or_diff):\(.StartLine) commit \(.Commit | or_diff)"' "$report"
-          fi
-          exit "$rc"
+        run: bash scripts/secret-scan.sh
       - name: User documentation names only the current release
         if: ${{ !cancelled() }}
         run: make docs-current
